@@ -4,6 +4,14 @@ Format: Keep a Changelog 1.1.0 · Semantic-ish versioning per phase.
 
 ## [Unreleased] — Phase 2
 
+### Commit 2: Semantic chunker (heading-respecting merge/split)
+- **What:** add `chunking/semantic.py` — groups each section's own text by its nearest level-1 (chapter) heading, merges short same-chapter sections up to `target_tokens`, emits substantial sections alone, and splits long sections on paragraph→sentence boundaries with token overlap, keeping fenced code/tables/lists atomic. Tags chunks `strategy="semantic"`.
+- **Why:** ARCHITECTURE.md Phase 2 / Decision Ledger #2 — fixed chunking emits one tiny chunk per section; merging within a chapter cuts chunk count at equal context.
+- **Dependency choice:** written from scratch on the DocTree with tiktoken + stdlib `re` (~150 lines, **zero new transitive deps**) instead of `langchain-text-splitters`, which would pull the langchain-core tree. Chosen per the "fewer transitive deps" rule.
+- **Files:** added `backend/ingestion/chunking/semantic.py`, `backend/tests/unit/test_semantic_chunker.py`.
+- **Migration notes:** None — not wired into `/upload` until Commit 3.
+- **Eval delta:** unchanged (not wired yet).
+
 ### Commit 1: chunking/ package + Chunker ABC + move fixed chunker
 - **What:** convert `ingestion/chunking.py` into a `chunking/` package — `base.py` (`Chunk`, `ChunkConfig`, `Chunker` ABC, `count_tokens`), `fixed.py` (Phase 1 chunker moved verbatim as `FixedChunker`), `__init__.py` (re-exports + a `chunk_doctree` back-compat shim). Add a `strategy` field to `Chunk` and a `chunking_strategy` value to chunk metadata.
 - **Why:** ARCHITECTURE.md §5 chunking/ + Decision Ledger #2 — a swappable chunker interface so the semantic chunker can be compared against the fixed one.
