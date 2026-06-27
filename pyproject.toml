@@ -1,0 +1,59 @@
+[project]
+name = "askthebook"
+version = "0.1.0"
+description = "AskTheBook — grounded RAG over uploaded books (chat, quiz, evaluation)."
+readme = "README.md"
+requires-python = ">=3.11,<3.13"
+license = { text = "MIT" }
+
+# --- default group: runtime dependencies (was requirements.txt) ---
+dependencies = [
+    "fastapi==0.115.0",
+    "uvicorn[standard]==0.30.6",
+    "python-multipart==0.0.9",
+    "python-dotenv==1.0.1",
+    "groq==0.11.0",
+    "chromadb==0.5.5",
+    "sentence-transformers==3.0.1",
+    "PyMuPDF==1.24.10",
+    "python-docx==1.1.2",
+    "pydantic==2.9.0",
+    "tiktoken==0.7.0",
+    "numpy==1.26.4",
+]
+
+# PEP 735 dependency groups. `make install` syncs all of them.
+[dependency-groups]
+dev = [
+    "ruff>=0.6",
+    "mypy>=1.11",
+    "pytest>=8.3",
+]
+eval = [
+    "ragas>=0.1",
+    "datasets>=2.20",
+]
+
+[tool.uv]
+# backend/ is a flat module layout, not an installable package (yet — see
+# ARCHITECTURE.md §5/§12). Treat the project as virtual so uv only manages deps.
+package = false
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["backend"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W", "UP", "B"]
+
+[tool.mypy]
+python_version = "3.11"
+mypy_path = "backend"
+explicit_package_bases = true
+namespace_packages = true
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+pythonpath = ["backend"]
+testpaths = ["backend/tests"]

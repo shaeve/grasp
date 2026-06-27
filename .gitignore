@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.pyc
+*.egg-info/
+
+# uv-managed virtualenv (created by `make install` / `uv sync`)
+.venv/
+venv/
+
+# Tool caches
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+
+# Local env / data (mirrors backend/.gitignore)
+.env
+backend/chroma_data/
+backend/uploads/
+
+# Eval harness run artifacts (generated)
+backend/tests/eval/runs/*.json

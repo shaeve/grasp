@@ -1,12 +1,7 @@
-fastapi==0.115.0
-uvicorn[standard]==0.30.6
-python-multipart==0.0.9
-python-dotenv==1.0.1
-groq==0.11.0
-chromadb==0.5.5
-sentence-transformers==3.0.1
-PyMuPDF==1.24.10
-python-docx==1.1.2
-pydantic==2.9.0
-tiktoken==0.7.0
-numpy==1.26.4
+# Dependencies have moved to pyproject.toml (managed by uv).
+#
+#   make install        # uv sync --all-groups  (default + dev + eval)
+#   uv pip compile pyproject.toml -o requirements.txt   # to regenerate a flat list
+#
+# This file is kept only so older docs/scripts that reference it do not break.
+# The canonical, pinned dependency set lives in pyproject.toml and uv.lock.

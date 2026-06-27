@@ -10,30 +10,32 @@ A full-stack RAG application that turns any uploaded book into an interactive pr
 
 ## Prerequisites
 
-- Python 3.10 or newer
+- Python 3.11 or newer (`>=3.11,<3.13`)
 - Node 18 or newer
+- [`uv`](https://docs.astral.sh/uv/) (`pip install uv`) — manages the Python deps
+- `make` (optional, for the shortcut targets) — every `make` target maps to a plain `uv` command shown below
 - A free Groq API key from https://console.groq.com
 
 ## Setup
 
 ### 1. Backend
 
-From the project root:
+Dependencies live in `pyproject.toml` (pinned via `uv.lock`). From the project root:
 
 ```powershell
-cd backend
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r ..\requirements.txt
+make install          # = uv sync --all-groups   (default + dev + eval)
 
-Copy-Item .env.example .env
-# Open .env and paste your key into GROQ_API_KEY
-notepad .env
+Copy-Item backend\.env.example backend\.env
+# Open backend\.env and paste your key into GROQ_API_KEY
+notepad backend\.env
 
-python main.py
+make run              # = cd backend && uv run python main.py
 ```
 
 The API starts at http://localhost:8000. The first run downloads the embedding model (~90 MB, one-time).
+
+Other targets: `make test` (unit tests), `make eval` (RAG eval harness), `make lint` (ruff + mypy).
+If you do not have `make`, run the `uv ...` command shown next to each target above.
 
 ### 2. Frontend
 
