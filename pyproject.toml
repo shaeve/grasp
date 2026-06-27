@@ -23,6 +23,7 @@ dependencies = [
     "structlog>=24.1",
     "docling==2.107.0",
     "docling-core==2.85.0",
+    "pydantic-settings>=2.0",
 ]
 
 # PEP 735 dependency groups. `make install` syncs all of them.

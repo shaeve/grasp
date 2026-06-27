@@ -4,6 +4,15 @@ from ingestion.chunking.base import Chunk, ChunkConfig, Chunker, count_tokens
 from ingestion.chunking.fixed import FixedChunker
 
 
+def get_chunker(strategy: str) -> Chunker:
+    """Return the chunker for a strategy name ("semantic" | "fixed")."""
+    if strategy == "semantic":
+        from ingestion.chunking.semantic import SemanticChunker
+
+        return SemanticChunker()
+    return FixedChunker()
+
+
 def chunk_doctree(
     tree, target_tokens: int = 512, overlap: int = 64
 ) -> list[Chunk]:
@@ -20,4 +29,5 @@ __all__ = [
     "FixedChunker",
     "chunk_doctree",
     "count_tokens",
+    "get_chunker",
 ]

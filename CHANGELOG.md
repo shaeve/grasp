@@ -4,6 +4,13 @@ Format: Keep a Changelog 1.1.0 · Semantic-ish versioning per phase.
 
 ## [Unreleased] — Phase 2
 
+### Commit 3: Settings + IngestionServiceV2 chunker wiring
+- **What:** add `backend/app/settings.py` (pydantic-settings, `ATB_`-prefixed env) with `chunking_strategy`/`target_tokens`/`overlap_tokens`/`min_tokens`; add a `get_chunker(strategy)` factory; wire `IngestionServiceV2` to build a `ChunkConfig` and pick the chunker from settings. Book meta now records `chunking_strategy` + `chunk_config`.
+- **Why:** ARCHITECTURE.md §5 backend/app + Phase 2 — make the chunker swappable from one config so the harness and pipeline agree.
+- **Files:** added `backend/app/{__init__,settings}.py`, `backend/tests/unit/test_chunking_wiring.py`; modified `backend/ingestion/service.py`, `backend/ingestion/chunking/__init__.py`, `pyproject.toml`, `uv.lock`.
+- **Migration notes:** new dep `pydantic-settings`. Default `chunking_strategy="semantic"` (winning sweep config is set in Commit 5). Override via `ATB_CHUNKING_STRATEGY` / `ATB_TARGET_TOKENS` / `ATB_OVERLAP_TOKENS` / `ATB_MIN_TOKENS`. Meta gains additive fields only.
+- **Eval delta:** measured in Commit 5 (the default now routes `/upload` through the semantic chunker).
+
 ### Commit 2: Semantic chunker (heading-respecting merge/split)
 - **What:** add `chunking/semantic.py` — groups each section's own text by its nearest level-1 (chapter) heading, merges short same-chapter sections up to `target_tokens`, emits substantial sections alone, and splits long sections on paragraph→sentence boundaries with token overlap, keeping fenced code/tables/lists atomic. Tags chunks `strategy="semantic"`.
 - **Why:** ARCHITECTURE.md Phase 2 / Decision Ledger #2 — fixed chunking emits one tiny chunk per section; merging within a chapter cuts chunk count at equal context.

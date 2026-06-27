@@ -14,8 +14,9 @@ import hashlib
 from pathlib import Path
 from typing import Any
 
+from app.settings import Settings, get_settings
 from ingest import IngestionService
-from ingestion.chunking import chunk_doctree
+from ingestion.chunking import ChunkConfig, Chunker, get_chunker
 from ingestion.cleaning import clean_doctree
 from ingestion.metadata import (
     build_chapters,
@@ -34,9 +35,19 @@ _EMBED_BATCH = 64
 
 
 class IngestionServiceV2:
-    def __init__(self) -> None:
+    def __init__(self, settings: Settings | None = None) -> None:
         # Reuse the legacy service for storage primitives + as the fallback path.
         self.legacy = IngestionService()
+        self.settings = settings or get_settings()
+
+    def _select_chunker(self) -> tuple[Chunker, ChunkConfig]:
+        s = self.settings
+        config = ChunkConfig(
+            target_tokens=s.target_tokens,
+            overlap=s.overlap_tokens,
+            min_tokens=s.min_tokens,
+        )
+        return get_chunker(s.chunking_strategy), config
 
     # ---- delegated read API (so main.py can treat this as the service) -----
     def list_books(self) -> list[dict]:
@@ -85,7 +96,8 @@ class IngestionServiceV2:
 
         page_count = max((s.page_end for s, _ in walk(tree.sections)), default=1)
         clean_doctree(tree, page_count)
-        chunks = chunk_doctree(tree)
+        chunker, config = self._select_chunker()
+        chunks = chunker.chunk(tree, config)
         if not chunks:
             raise ValueError("no chunks produced from document")
 
@@ -146,6 +158,12 @@ class IngestionServiceV2:
             "source_file": str(path),
             "content_hash": content_hash,
             "parser": parser_name,
+            "chunking_strategy": chunker.name,
+            "chunk_config": {
+                "target_tokens": config.target_tokens,
+                "overlap": config.overlap,
+                "min_tokens": config.min_tokens,
+            },
             "status": "ready",
         }
         legacy.books_meta[book_id] = meta
