@@ -1,0 +1,156 @@
+"""IngestionServiceV2 — orchestrates parse -> clean -> chunk -> embed -> store.
+
+ARCHITECTURE.md Phase 1 item 13: this is the new pipeline placed behind
+`/upload`. It reuses the legacy `IngestionService` for its Chroma client,
+embedder, books.json bookkeeping, dedup helpers, and book-summary call, and on
+ANY uncaught exception in the new pipeline it falls back to the legacy
+`ingest()` so uploads never hard-fail. Every book meta is tagged with the
+parser that produced it (`docling` / `pymupdf` / `txt` / `legacy`).
+"""
+
+from __future__ import annotations
+
+import hashlib
+from pathlib import Path
+from typing import Any
+
+from ingest import IngestionService
+from ingestion.chunking import chunk_doctree
+from ingestion.cleaning import clean_doctree
+from ingestion.metadata import (
+    build_chapters,
+    build_metadata,
+    chapter_lookup,
+    resolve_chapter,
+)
+from ingestion.parsers.base import DocTree, walk
+from ingestion.parsers.fallback import PyMuPDFParser
+from ingestion.parsers.txt import TxtParser
+from monitoring.logging import get_logger
+
+log = get_logger("ingestion")
+
+_EMBED_BATCH = 64
+
+
+class IngestionServiceV2:
+    def __init__(self) -> None:
+        # Reuse the legacy service for storage primitives + as the fallback path.
+        self.legacy = IngestionService()
+
+    # ---- delegated read API (so main.py can treat this as the service) -----
+    def list_books(self) -> list[dict]:
+        return self.legacy.list_books()
+
+    def get_book(self, book_id: str) -> dict | None:
+        return self.legacy.get_book(book_id)
+
+    # ---- parsing -----------------------------------------------------------
+    def _parse(self, path: str, ext: str) -> tuple[str, DocTree]:
+        if ext == ".txt":
+            return "txt", TxtParser().parse(path)
+        try:
+            # Lazy import: keep app start-up light and let a docling import
+            # failure degrade gracefully instead of breaking boot.
+            from ingestion.parsers.docling import DoclingParser
+
+            return "docling", DoclingParser().parse(path)
+        except Exception as exc:
+            if ext == ".pdf":
+                log.info("parse.docling_failed", ext=ext, error=str(exc))
+                return "pymupdf", PyMuPDFParser().parse(path)
+            raise
+
+    # ---- main entry --------------------------------------------------------
+    def ingest(self, path: str, original_name: str = "") -> dict:
+        legacy = self.legacy
+        content_hash = legacy._file_sha256(path)
+        existing = legacy._find_book_by_hash(content_hash)
+        if existing and legacy._collection_exists(existing.get("collection", "")):
+            log.info("ingest.dedup_hit", book_id=existing.get("book_id"))
+            return existing
+        try:
+            return self._ingest_v2(path, original_name, content_hash)
+        except Exception as exc:
+            log.info("ingest.fallback_to_legacy", error=str(exc))
+            meta = legacy.ingest(path, original_name=original_name)
+            meta["parser"] = "legacy"
+            legacy._save_meta()
+            return meta
+
+    def _ingest_v2(self, path: str, original_name: str, content_hash: str) -> dict:
+        legacy = self.legacy
+        ext = Path(path).suffix.lower()
+        parser_name, tree = self._parse(path, ext)
+
+        page_count = max((s.page_end for s, _ in walk(tree.sections)), default=1)
+        clean_doctree(tree, page_count)
+        chunks = chunk_doctree(tree)
+        if not chunks:
+            raise ValueError("no chunks produced from document")
+
+        sample = " ".join(c.text for c in chunks[:8])[:15000]
+        fallback_title = Path(original_name or path).stem
+        book_summary = legacy._extract_book_summary(sample, fallback_title)
+        book_title = book_summary["title"]
+        slug = legacy._slug(book_title)
+        book_id = hashlib.sha1(f"{book_title}|{path}".encode()).hexdigest()[:12]
+
+        chapters = build_chapters(tree)
+        if not chapters:
+            chapters = [{"number": 1, "title": book_title, "page_start": 1}]
+        lookup = chapter_lookup(tree)
+
+        collection_name = f"book_{slug}_{book_id}"
+        try:
+            legacy.client.delete_collection(collection_name)
+        except Exception:
+            pass
+        collection = legacy.client.create_collection(
+            collection_name, metadata={"hnsw:space": "cosine"}
+        )
+
+        metadatas: list[dict[str, Any]] = []
+        for i, chunk in enumerate(chunks):
+            number, title = resolve_chapter(chunk.section_path, lookup)
+            metadatas.append(
+                build_metadata(
+                    chunk,
+                    doc_id=book_id,
+                    book_title=book_title,
+                    chapter_number=number,
+                    chapter_title=title,
+                    chunk_index=i,
+                )
+            )
+
+        for start in range(0, len(chunks), _EMBED_BATCH):
+            batch = chunks[start : start + _EMBED_BATCH]
+            metas = metadatas[start : start + _EMBED_BATCH]
+            texts = [c.text for c in batch]
+            embeddings = legacy.embedder.encode(texts, show_progress_bar=False).tolist()
+            collection.add(
+                ids=[f"chunk_{m['chunk_index']}" for m in metas],
+                embeddings=embeddings,
+                documents=texts,
+                metadatas=metas,
+            )
+
+        meta = {
+            "book_id": book_id,
+            "collection": collection_name,
+            "book_summary": book_summary,
+            "chapters": chapters,
+            "chunk_count": len(chunks),
+            "page_count": page_count,
+            "source_file": str(path),
+            "content_hash": content_hash,
+            "parser": parser_name,
+            "status": "ready",
+        }
+        legacy.books_meta[book_id] = meta
+        legacy._save_meta()
+        log.info(
+            "ingest.complete", book_id=book_id, parser=parser_name, chunks=len(chunks)
+        )
+        return meta

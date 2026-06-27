@@ -6,7 +6,7 @@ A full-stack RAG application that turns any uploaded book into an interactive pr
 
 - **Backend**: FastAPI, ChromaDB (persistent), sentence-transformers (`all-MiniLM-L6-v2`), Groq API (Llama 3.3 70B)
 - **Frontend**: React 18, Vite, Tailwind CSS, recharts
-- **Parsing**: PyMuPDF (PDF), python-docx (DOCX), plain-text fallback
+- **Parsing**: Docling (PDF/DOCX/HTML/MD, layout- and heading-aware) with a PyMuPDF / plain-text fallback; section-bounded chunking
 
 ## Prerequisites
 
@@ -162,7 +162,7 @@ Set in `backend/.env`:
 ## Notes
 
 - Groq's free tier has generous rate limits; a 10-question quiz (30+ LLM calls) typically completes in 30–60 seconds.
-- Sessions and quizzes are held in memory (`SESSIONS`, `QUIZZES` dicts in `main.py`). Restart loses them; swap for Redis if needed.
+- Sessions and quizzes are persisted in SQLite (`backend/stores/sqlite_store.py`, path via `STATE_DB_PATH`), so they survive reloads and work under multi-worker uvicorn.
 - PyMuPDF is significantly more robust than PyPDF2 — it handles broken-font ToUnicode cases that PyPDF2 surfaces as scrambled output.
 - Embeddings (`all-MiniLM-L6-v2`) run entirely locally — no API cost, no data sent externally for the retrieval step.
 

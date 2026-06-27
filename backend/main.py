@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from dotenv import load_dotenv
 
-from ingest import IngestionService
+from ingestion.service import IngestionServiceV2
 from retriever import Retriever
 from professor import ProfessorService
 from quiz_engine import QuizEngine
@@ -35,7 +35,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-ingestion = IngestionService()
+ingestion = IngestionServiceV2()
 retriever = Retriever()
 professor = ProfessorService()
 quiz_engine = QuizEngine()

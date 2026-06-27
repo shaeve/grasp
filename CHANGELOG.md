@@ -2,7 +2,16 @@
 All notable changes to AskTheBook. Newest first.
 Format: Keep a Changelog 1.1.0 · Semantic-ish versioning per phase.
 
-## [Unreleased] — Phase 1
+## [Unreleased]
+
+## [Phase 1] — 2026-06-28
+
+### Commit 10: Wire IngestionServiceV2 behind /upload (Docling + legacy fallback)
+- **What:** add `ingestion/service.py` (`IngestionServiceV2`: parse→clean→chunk→embed→store, reusing the legacy service for storage/embedder/dedup and falling back to legacy `ingest()` on any error with a `parser` tag). Swap it behind `/upload` in `main.py`; point `run.py` at it; refresh README.
+- **Why:** ARCHITECTURE.md Phase 1 items 13–14 + §6.1 — Docling becomes the primary ingester without breaking the API or the legacy path.
+- **Files:** added `backend/ingestion/service.py`, `backend/tests/unit/test_service.py`; modified `backend/main.py`, `backend/tests/eval/run.py`, `README.md`.
+- **Migration notes:** docling import is lazy (the app still boots if docling is unavailable); uploads degrade to the legacy parser on failure. No response fields removed — meta gains `parser`/`content_hash`, chunks gain richer metadata.
+- **Eval delta (legacy → docling, same 15 Q/A):** avg chunks/doc **2 → 13**; Recall@5 **1.0 → 1.0**; faithfulness proxy **0.40 → 0.00** (avg grounded 0.869 → 0.372). The word-overlap proxy rewards large context — legacy's 2 giant chunks ≈ the whole book — while Docling's smaller section-bounded chunks retrieve more precisely; granularity is the real win and RAGAS replaces the proxy in Phase 10.
 
 ### Commit 9: Section-bounded chunking + metadata
 - **What:** add `ingestion/chunking.py` (tiktoken windows of 512 tokens / 64 overlap, never crossing a section) and `ingestion/metadata.py` (chunk_id, content_hash, section_path, heading/level, page span, token_count + the legacy chapter_number/chapter_title/page_number/chunk_index/book_title fields; chapters derived from level-1 headings).

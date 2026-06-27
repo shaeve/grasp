@@ -44,7 +44,7 @@ def main() -> int:
     if str(BACKEND) not in sys.path:
         sys.path.insert(0, str(BACKEND))
 
-    from ingest import IngestionService as Ingestion  # legacy; Commit 10 -> V2
+    from ingestion.service import IngestionServiceV2 as Ingestion
     from professor import ProfessorService
     from retriever import Retriever
     from tests.eval import eval_metrics
