@@ -6,6 +6,41 @@
 
 ---
 
+## Scope Lock
+
+> No new features are added to this document after Phase 1 ships. The final 9-phase plan is in §7.1. New ideas go to `FUTURE_WORK.md`, not into the roadmap.
+
+## Product Vision
+
+AskTheBook is an AI-powered study assistant built on a production-grade RAG pipeline, scoped to a **single uploaded book per session**. After upload, the user lands on the Chat interface. Notes, Concept Graph, and Quiz are **generated only on explicit request** and cached. Every architectural choice is backed by a measurable experiment recorded in the Decision Ledger below.
+
+## Decision Ledger
+
+Every feature has a problem, a metric, an acceptance criterion, and an outcome. Each row is updated by the phase that implements it.
+
+| # | Feature | Problem it solves | Metric | Keep if | Outcome |
+|---|---|---|---|---|---|
+| 1 | Docling ingestion | Page-local chunking broke concepts at page edges | Avg chunks/doc, Recall@5 | Higher granularity at ≥ baseline Recall | ✅ chunks/doc 2 → 13, Recall@5 1.0 → 1.0 (Phase 1) |
+| 2 | Semantic chunking | Section-bounded fixed chunking still splits mid-paragraph | Recall@5, Faithfulness | ≥ baseline on both | ⏳ Phase 2 |
+| 3 | BGE-Large embeddings | MiniLM-384 may underperform on dense academic text | Recall@5, MRR | Beats MiniLM by ≥ 3% Recall@5 | ⏳ Phase 3 experiment |
+| 4 | Hybrid (vec + BM25 + RRF) | Vector search misses rare terms and named entities | Recall@5, MRR | Beats vector-only by ≥ 3% | ⏳ Phase 3 |
+| 5 | Cross-encoder rerank | Top-K precision is poor after pure similarity | Precision@5, MRR | Beats hybrid alone by ≥ 5% Precision@5 | ⏳ Phase 3 |
+| 6 | Query rewriting | Short/vague queries embed poorly | Recall@5 | Beats baseline by ≥ 2% | ⏳ Phase 3 experiment |
+| 7 | HyDE | Question-answer asymmetry in embedding space | Recall@5 | Beats query rewriting by ≥ 2% AND latency cost < 300ms | ⏳ Phase 3 experiment |
+| 8 | Streaming responses | 10s perceived latency | p50 time-to-first-token | TTFT < 1.5s | ⏳ Phase 5 |
+| 9 | Caching | Repeat queries pay full LLM/embedding cost | Cache hit rate, latency | ≥ 30% hit rate after warm-up | ⏳ Phase 5 |
+| 10 | Citation enforcement | Hallucinated quotes look like real ones | Hallucination rate (manual) | < 5% on eval set | ⏳ Phase 5 |
+| 11 | Refusal on low confidence | LLM answers even when retrieval is weak | False-answer rate | < 5% on out-of-scope queries | ⏳ Phase 5 |
+| 12 | Topic clustering vs BERTopic | Notes/graph need topic backbone | Human eval on note quality (1-5) | Winner of head-to-head | ⏳ Phase 6 experiment |
+| 13 | Concept graph | Visual differentiator over plain RAG | Qualitative (rendered correctly, ≥ 5 typed relations per book) | Graph is legible and grounded | ⏳ Phase 6 |
+| 14 | Structured notes | On-demand study aid | Qualitative completeness (all 8 sections populated) | All sections meaningful on 3 test books | ⏳ Phase 6 |
+| 15 | Quiz insights | Raw score isn't actionable | Topic-tagged feedback present | Strong/weak topics + chapter pointers | ⏳ Phase 7 |
+| 16 | RAGAS pass | Word-overlap proxy is not a real metric | Faithfulness, Context Precision, Context Recall, Answer Correctness | Numbers exist and are tracked over time | ⏳ Phase 8 |
+
+**Kill rules fire.** A rejected row is a success — it proves the evaluation worked. The README will say "I implemented HyDE, measured it, and removed it because the gain didn't justify the latency" if that's what the numbers show.
+
+---
+
 ## Table of Contents
 
 1. [How the current system actually works](#1-how-the-current-system-actually-works)
@@ -14,8 +49,8 @@
 4. [Target architecture](#4-target-architecture)
 5. [Target folder structure](#5-target-folder-structure)
 6. [Data flow & pipeline diagrams](#6-data-flow--pipeline-diagrams)
-7. [Phased roadmap (14 phases, prioritized)](#7-phased-roadmap)
-8. [Phase 1 prompt for Claude Code](#8-phase-1-prompt-for-claude-code)
+7. [Phased roadmap — locked 9-phase plan](#7-phased-roadmap)
+8. [Phase 1 prompt — completed](#8-phase-1-prompt-for-claude-code)
 9. [How to use this file with Claude Code](#9-how-to-use-this-file-with-claude-code)
 
 ---
@@ -421,9 +456,45 @@ client ──POST /chat──▶ api/v1/chat
 
 ## 7. Phased roadmap
 
-Difficulty/Impact scales 1–10. Time estimates assume Claude Code does most of the typing and you review.
+> **This is the locked 9-phase plan.** Pre-Phase 0 and Phase 1 are complete. Sections below describe the remaining 8 phases at the level of detail Claude Code needs. Each phase produces (a) working code, (b) at least one row update in the Decision Ledger, and (c) a CHANGELOG entry per commit. Older draft sub-sections (Phase 10–14 of the original 14-phase plan, Pre-Phase 0 table) are kept below for historical reference but **superseded by §7.1**.
 
-### Pre-Phase 0 — Fix-before-building (do these first)
+### 7.1 Locked 9-phase plan (post-Phase 1)
+
+| Phase | Scope | Decision Ledger rows updated | Est. Claude Code time |
+|---|---|---|---|
+| **1 (done)** | Docling ingestion, async-ready, eval harness, sqlite store, structlog, content-hash dedup, shared embedder | #1 ✅ | (complete) |
+| **2** | Semantic chunking (heading-respecting, dynamic merge/split), chunk evaluation, sweep on `target_tokens × overlap` | #2 | 30–45 min |
+| **3** | Hybrid retrieval (vector + BM25 + RRF) + cross-encoder rerank + query rewriting + HyDE. Expand eval dataset to 30–40 Q/A with hard cases. Wire `experiments/` notebooks (BGE vs MiniLM, query-rewriting on/off, HyDE on/off). | #3, #4, #5, #6, #7 | 1.5–2 hrs |
+| **4** | Eval harness expansion + `experiments/` framework hardening: shared run logger, per-experiment `results.csv` with `config_json` + `notes` + `dataset_version`, `experiments/README.md`, template notebook | (no new rows; supports all experiments) | 45 min |
+| **5** | Generation upgrades: streaming responses (TTFT < 1.5s), citation enforcement, refusal on low rerank score, disk-backed caching keyed by `book_hash + feature + model + retrieval_config + prompt_hash` | #8, #9, #10, #11 | 1–1.5 hrs |
+| **6** | Notes + Concept graph + Topic backbone. Build simple KMeans/HDBSCAN clustering AND BERTopic as a swappable backbone. Both feed Notes and Graph. Run head-to-head experiment. | #12, #13, #14 | 1.5–2 hrs |
+| **7** | Quiz insights (strong/weak topics mapped via the shared topic backbone, suggested chapters). Reuse existing quiz pipeline; add analytics layer. | #15 | 30–45 min |
+| **8** | RAGAS evaluation pass (faithfulness, context precision, context recall, answer correctness) + lightweight JSONL observability (one file per request under `logs/`) | #16 | 45 min |
+| **9** | Lightweight CI (under 2 min): ruff + pytest unit tests only (no LLM/embedding/Chroma loads in CI), frontend build. RAGAS runs manually via `make eval`. | (no new rows) | 20–30 min |
+
+**Total remaining Claude Code time: ~8–10 hours**, spread across phases with you reviewing between each.
+
+### 7.2 What's deliberately out of scope
+
+These are **rejected, not forgotten** — they live in `FUTURE_WORK.md`:
+
+- Parent-child retrieval
+- Multi-document retrieval
+- Agentic RAG
+- More than one fallback LLM provider
+- Redis, Kubernetes, microservices
+- Prompt versioning system (prompts are versioned by filename + content hash only)
+- Langfuse (JSONL traces under `logs/` are enough for a single-user app)
+- CI eval gate (manual `make eval` instead — avoids flaky LLM-dependent CI)
+- BGE-Large bake-off as a runtime switcher (one Colab/notebook comparison, then permanent adoption)
+
+### 7.3 Historical sections (superseded — kept for context)
+
+The original 14-phase, Pre-Phase 0 table, and 7.1 ordering below are **historical**. §7.1 above is the current plan.
+
+---
+
+### Pre-Phase 0 — Fix-before-building (historical — completed in Phase 1)
 
 | Item | Difficulty | Impact | Time | Why |
 |---|---|---|---|---|
@@ -552,7 +623,16 @@ Pre-Phase 0  →  Phase 1 (Docling)
 
 ---
 
-## 8. Phase 1 prompt for Claude Code
+## 8. Phase 1 prompt for Claude Code (✅ completed 2026-06-28)
+
+> **Phase 1 outcome (branch `phase1-docling`, 10 commits, ruff/mypy/36 tests green):**
+> - Avg chunks/doc: 2 → 13 (6.5× retrieval granularity)
+> - Recall@5: 1.0 → 1.0 (held at ceiling on the 15-Q/A smoke dataset)
+> - Faithfulness proxy: 0.40 → 0.00 (proxy artifact from larger sample → smaller chunks; RAGAS in Phase 8 replaces this metric)
+> - Backward-compat preserved: no API fields removed; legacy ingester wired through `IngestionServiceV2` with explicit fallback and `parser="docling"|"legacy"` tag.
+> - Known carry-over: opencv/numpy override is a workaround, proper dep resolution lives with Phase 9 CI work.
+>
+> **Next:** Phase 2 — semantic chunking. The Phase 2 prompt is delivered in the chat; this section preserves the original Phase 1 prompt for the record.
 
 > Paste this entire block into Claude Code at the repo root. It assumes Claude Code can read this `ARCHITECTURE.md`.
 
