@@ -2,7 +2,7 @@
 import os
 import uuid
 from pathlib import Path
-from typing import Optional, List, Dict, Any
+from typing import Optional
 
 from fastapi import FastAPI, UploadFile, File, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -14,6 +14,7 @@ from retriever import Retriever
 from professor import ProfessorService
 from quiz_engine import QuizEngine
 from evaluator import QuestionEvaluator
+from stores.sqlite_store import SQLiteStore
 
 load_dotenv()
 
@@ -36,9 +37,9 @@ professor = ProfessorService()
 quiz_engine = QuizEngine()
 evaluator = QuestionEvaluator()
 
-# In-memory state. Production: swap for Redis / DB.
-SESSIONS: Dict[str, List[Dict[str, str]]] = {}
-QUIZZES: Dict[str, Dict[str, Any]] = {}
+# Chat sessions + generated quizzes persist in SQLite (survives reload, multi-worker
+# safe). Replaces the old process-local SESSIONS / QUIZZES dicts.
+store = SQLiteStore()
 
 
 class ChatRequest(BaseModel):
@@ -109,14 +110,14 @@ def chat(req: ChatRequest):
         chapter=req.chapter,
     )
     session_id = req.session_id or uuid.uuid4().hex[:12]
-    history = SESSIONS.get(session_id, [])
+    history = store.get_session(session_id)
     answer_text, citations, new_history = professor.answer(
         book_summary=book["book_summary"],
         chunks=chunks,
         question=req.message,
         history=history,
     )
-    SESSIONS[session_id] = new_history
+    store.put_session(session_id, new_history)
     return {"answer": answer_text, "citations": citations, "session_id": session_id}
 
 
@@ -187,13 +188,13 @@ def generate_quiz(req: QuizRequest):
         "evaluation_report": evaluation_report,
         "concept_map": concept_map,
     }
-    QUIZZES[quiz_id] = result
+    store.put_quiz(quiz_id, result)
     return result
 
 
 @app.post("/quiz/check")
 def check_answer(req: QuizCheckRequest):
-    quiz = QUIZZES.get(req.quiz_id)
+    quiz = store.get_quiz(req.quiz_id)
     if not quiz:
         raise HTTPException(404, "Quiz not found")
     question = next(

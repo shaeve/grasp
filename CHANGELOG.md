@@ -4,6 +4,13 @@ Format: Keep a Changelog 1.1.0 · Semantic-ish versioning per phase.
 
 ## [Unreleased] — Phase 1
 
+### Commit 4: SQLite store for sessions + quizzes
+- **What:** add `backend/stores/sqlite_store.py` (stdlib `sqlite3`, WAL, connection-per-call) and replace the process-local `SESSIONS`/`QUIZZES` dicts in `main.py` with it.
+- **Why:** ARCHITECTURE.md §3 item 4 — in-memory state was lost on reload and unsafe under multi-worker uvicorn.
+- **Files:** added `backend/stores/__init__.py`, `backend/stores/sqlite_store.py`, `backend/tests/unit/test_sqlite_store.py`; modified `backend/main.py`, `backend/.env.example`.
+- **Migration notes:** new optional env `STATE_DB_PATH` (defaults to `<CHROMA_PERSIST_DIR>/app_state.sqlite3`, gitignored). Same get/put API shape; `/chat` and `/quiz/*` responses unchanged.
+- **Eval delta:** n/a — harness not yet built.
+
 ### Commit 3: Content-hash dedup on upload
 - **What:** `ingest.py` computes a sha256 of the uploaded file; if a book with that hash exists and its Chroma collection is still present, it returns the existing meta instead of re-ingesting. `content_hash` is stored in book meta.
 - **Why:** ARCHITECTURE.md §3 item 3 — the collection was deleted/recreated on every re-upload, wiping caching and citation links.
