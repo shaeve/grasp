@@ -4,6 +4,13 @@ Format: Keep a Changelog 1.1.0 · Semantic-ish versioning per phase.
 
 ## [Unreleased] — Phase 2
 
+### Commit 4: Eval harness CLI flags + sweep CSV
+- **What:** `run.py` gains `--chunking/--target-tokens/--overlap/--min-tokens/--sweep-csv`, isolates each run in a throwaway temp Chroma dir (fresh ingest, no dedup collisions, user index untouched), computes `avg_chunk_tokens` + per-query `latency_ms`, and appends a row (timestamp, git_sha, config, metrics) to `runs/sweeps/<ts>.csv`.
+- **Why:** ARCHITECTURE.md Phase 2 — the `target_tokens × overlap` sweep needs one comparable row per config.
+- **Files:** modified `backend/tests/eval/run.py`, root `.gitignore`; added `backend/tests/unit/test_eval_run.py`, `backend/tests/eval/runs/sweeps/.gitkeep`.
+- **Migration notes:** eval now always uses an isolated temp store (override book/questions via `EVAL_BOOK`/`EVAL_QUESTIONS`). Sweep CSVs are gitignored.
+- **Eval delta:** measured in Commit 5 (sweep).
+
 ### Commit 3: Settings + IngestionServiceV2 chunker wiring
 - **What:** add `backend/app/settings.py` (pydantic-settings, `ATB_`-prefixed env) with `chunking_strategy`/`target_tokens`/`overlap_tokens`/`min_tokens`; add a `get_chunker(strategy)` factory; wire `IngestionServiceV2` to build a `ChunkConfig` and pick the chunker from settings. Book meta now records `chunking_strategy` + `chunk_config`.
 - **Why:** ARCHITECTURE.md §5 backend/app + Phase 2 — make the chunker swappable from one config so the harness and pipeline agree.

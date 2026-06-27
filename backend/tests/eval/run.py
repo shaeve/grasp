@@ -1,21 +1,27 @@
 """RAG evaluation harness — the baseline every later phase is judged against.
 
-Ingests one book, runs the `/chat` retrieval+answer path for each labelled
-question, and reports Recall@5 (gold evidence-phrase chunk hit) and a
-faithfulness proxy (does the answer contain a non-quoted claim?). It also
-records the parser used and the average chunks-per-doc so Phase 1 (Docling)
-can be compared against the legacy pipeline. Results are written to
-backend/tests/eval/runs/<timestamp>.json.
+Ingests one book (in an isolated, throwaway Chroma store so each run is fresh
+and the user's real index is never touched), runs the `/chat` retrieval+answer
+path for each labelled question, and reports Recall@5 (gold evidence-phrase
+chunk hit), a faithfulness proxy (non-quoted-claim detection), avg chunks/doc,
+avg chunk tokens and per-query latency. Writes a per-run JSON
+(`runs/<ts>.json`) and appends a sweep row (`runs/sweeps/<ts>.csv`).
 
-Run:  make eval            (= cd backend && uv run python tests/eval/run.py)
-Override the book/questions: EVAL_BOOK=... EVAL_QUESTIONS=... python tests/eval/run.py
+Run:    make eval
+Sweep:  python tests/eval/run.py --chunking semantic --target-tokens 512 \
+            --overlap 64 --min-tokens 128 --sweep-csv runs/sweeps/sweep.csv
 """
 
 from __future__ import annotations
 
+import argparse
+import csv
 import json
 import os
+import subprocess
 import sys
+import tempfile
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -24,10 +30,17 @@ HERE = Path(__file__).resolve().parent
 BACKEND = HERE.parents[1]
 SAMPLE_DIR = HERE / "datasets" / "sample_book"
 RUNS_DIR = HERE / "runs"
+SWEEPS_DIR = RUNS_DIR / "sweeps"
 
 DEFAULT_BOOK = SAMPLE_DIR / "the_veltrine_handbook.docx"
 DEFAULT_QUESTIONS = SAMPLE_DIR / "questions.jsonl"
 TOP_K = 5
+
+CSV_FIELDS = [
+    "timestamp", "git_sha", "chunking_strategy", "target_tokens", "overlap",
+    "min_tokens", "avg_chunks_per_doc", "avg_chunk_tokens", "recall_at_5",
+    "faithfulness_proxy", "latency_ms",
+]
 
 
 def load_questions(path: Path) -> list[dict[str, Any]]:
@@ -35,16 +48,43 @@ def load_questions(path: Path) -> list[dict[str, Any]]:
     return [json.loads(line) for line in lines if line.strip()]
 
 
+def _git_sha() -> str:
+    try:
+        out = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"],
+            cwd=BACKEND, capture_output=True, text=True, check=True,
+        )
+        return out.stdout.strip() or "unknown"
+    except Exception:
+        return "unknown"
+
+
+def _parse_args() -> argparse.Namespace:
+    p = argparse.ArgumentParser(description="AskTheBook RAG eval harness")
+    p.add_argument("--chunking", choices=["fixed", "semantic"], default="semantic")
+    p.add_argument("--target-tokens", type=int, default=512)
+    p.add_argument("--overlap", type=int, default=64)
+    p.add_argument("--min-tokens", type=int, default=128)
+    p.add_argument("--sweep-csv", default=None, help="append the row to this CSV")
+    return p.parse_args()
+
+
 def main() -> int:
-    # Put backend/ on the path so the flat modules import, and DROP the script's
-    # own dir (tests/eval) from sys.path: it holds a `datasets/` folder that
-    # would otherwise shadow the HuggingFace `datasets` package that
-    # sentence-transformers imports.
-    sys.path[:] = [p for p in sys.path if Path(p).resolve() != HERE]
+    args = _parse_args()
+
+    # Isolated, throwaway Chroma store so every run ingests fresh (no dedup
+    # short-circuit) and the user's real index is untouched. Must be set before
+    # importing ingest/retriever, which read CHROMA_PERSIST_DIR at import.
+    os.environ["CHROMA_PERSIST_DIR"] = tempfile.mkdtemp(prefix="atb_eval_")
+
+    # Put backend/ on the path; drop the script dir (holds a `datasets/` folder
+    # that would shadow HuggingFace `datasets`).
+    sys.path[:] = [pp for pp in sys.path if Path(pp).resolve() != HERE]
     if str(BACKEND) not in sys.path:
         sys.path.insert(0, str(BACKEND))
 
-    from ingestion.service import IngestionServiceV2 as Ingestion
+    from app.settings import Settings
+    from ingestion.service import IngestionServiceV2
     from professor import ProfessorService
     from retriever import Retriever
     from tests.eval import eval_metrics
@@ -56,20 +96,32 @@ def main() -> int:
         print("[eval] see datasets/sample_book/README.md to add a book.")
         return 1
 
+    settings = Settings(
+        chunking_strategy=args.chunking,
+        target_tokens=args.target_tokens,
+        overlap_tokens=args.overlap,
+        min_tokens=args.min_tokens,
+    )
     questions = load_questions(questions_path)
-    print(f"[eval] ingesting {book_path.name} ...")
-    ingestion = Ingestion()
+    print(f"[eval] ingesting {book_path.name} (chunking={args.chunking} "
+          f"target={args.target_tokens} overlap={args.overlap} min={args.min_tokens}) ...")
+    ingestion = IngestionServiceV2(settings=settings)
     meta = ingestion.ingest(str(book_path), original_name=book_path.name)
     book_id = meta["book_id"]
     parser = meta.get("parser", "legacy")
     chunk_count = meta.get("chunk_count", 0)
-    print(f"[eval] parser={parser} book_id={book_id} chunks={chunk_count}")
+    strategy = meta.get("chunking_strategy", args.chunking)
 
     retriever = Retriever()
     professor = ProfessorService()
+    avg_chunk_tokens = _avg_chunk_tokens(retriever, meta.get("collection", ""))
+    print(f"[eval] parser={parser} strategy={strategy} chunks={chunk_count} "
+          f"avg_chunk_tokens={avg_chunk_tokens}")
 
     per_question: list[dict[str, Any]] = []
+    latencies: list[float] = []
     for q in questions:
+        t0 = time.perf_counter()
         chunks = retriever.query(book_id=book_id, query=q["question"], k=TOP_K)
         texts = [c["text"] for c in chunks]
         recall = eval_metrics.recall_at_k(texts, q["evidence"])
@@ -77,57 +129,88 @@ def main() -> int:
         faithfulness: dict[str, Any] | None
         try:
             answer_text, _citations, _hist = professor.answer(
-                book_summary=meta["book_summary"],
-                chunks=chunks,
-                question=q["question"],
-                history=[],
+                book_summary=meta["book_summary"], chunks=chunks,
+                question=q["question"], history=[],
             )
         except Exception as exc:  # keep the harness running on API hiccups
             answer_text = f"[error: {exc}]"
-        if answer_text.startswith("["):  # error / no-key sentinel -> skip faithfulness
+        latencies.append((time.perf_counter() - t0) * 1000.0)
+        if answer_text.startswith("["):
             faithfulness = None
         else:
             faithfulness = eval_metrics.faithfulness_proxy(answer_text, texts)
 
-        per_question.append(
-            {
-                "id": q["id"],
-                "question": q["question"],
-                "evidence": q["evidence"],
-                "recall_at_5": recall,
-                "retrieved_chunk_ids": [c.get("id") for c in chunks],
-                "answer": answer_text,
-                "faithfulness": faithfulness,
-            }
-        )
+        per_question.append({
+            "id": q["id"], "question": q["question"], "evidence": q["evidence"],
+            "recall_at_5": recall,
+            "retrieved_chunk_ids": [c.get("id") for c in chunks],
+            "answer": answer_text, "faithfulness": faithfulness,
+        })
 
     agg = eval_metrics.aggregate(per_question)
-    result = {
+    latency_ms = round(sum(latencies) / len(latencies), 1) if latencies else 0.0
+    stamp = datetime.now().strftime("%Y%m%dT%H%M%S")
+    row = {
         "timestamp": datetime.now().isoformat(timespec="seconds"),
-        "book": book_path.name,
-        "parser": parser,
-        "embedding_model": os.getenv("EMBEDDING_MODEL", "all-MiniLM-L6-v2"),
-        "top_k": TOP_K,
+        "git_sha": _git_sha(),
+        "chunking_strategy": strategy,
+        "target_tokens": args.target_tokens,
+        "overlap": args.overlap,
+        "min_tokens": args.min_tokens,
         "avg_chunks_per_doc": chunk_count,
-        "metrics": agg,
-        "per_question": per_question,
+        "avg_chunk_tokens": avg_chunk_tokens,
+        "recall_at_5": agg["recall_at_5"],
+        "faithfulness_proxy": agg["faithfulness_proxy"],
+        "latency_ms": latency_ms,
     }
 
-    RUNS_DIR.mkdir(parents=True, exist_ok=True)
-    stamp = datetime.now().strftime("%Y%m%dT%H%M%S")
-    out = RUNS_DIR / f"{stamp}.json"
-    out.write_text(json.dumps(result, indent=2), encoding="utf-8")
+    _write_json(stamp, book_path.name, parser, agg, row, per_question)
+    _append_sweep_csv(args.sweep_csv, stamp, row)
 
-    print("=" * 56)
-    print(f"  parser              : {parser}")
-    print(f"  avg chunks / doc    : {chunk_count}")
-    print(f"  questions           : {agg['n']} (answered {agg['answered']})")
-    print(f"  Recall@5            : {agg['recall_at_5']}")
-    print(f"  faithfulness proxy  : {agg['faithfulness_proxy']}  "
-          f"(avg grounded ratio {agg['avg_grounded_ratio']})")
-    print(f"  saved               : {out.relative_to(BACKEND)}")
-    print("=" * 56)
+    print("=" * 60)
+    for key in CSV_FIELDS:
+        print(f"  {key:<20}: {row[key]}")
+    print("=" * 60)
     return 0
+
+
+def _avg_chunk_tokens(retriever: Any, collection_name: str) -> float:
+    if not collection_name:
+        return 0.0
+    try:
+        coll = retriever.client.get_collection(collection_name)
+        metas = coll.get(include=["metadatas"]).get("metadatas") or []
+        counts = [int(m.get("token_count", 0)) for m in metas]
+        return round(sum(counts) / len(counts), 1) if counts else 0.0
+    except Exception:
+        return 0.0
+
+
+def _write_json(
+    stamp: str, book: str, parser: str, agg: dict[str, Any],
+    row: dict[str, Any], per_question: list[dict[str, Any]],
+) -> None:
+    RUNS_DIR.mkdir(parents=True, exist_ok=True)
+    result = {
+        "book": book, "parser": parser,
+        "embedding_model": os.getenv("EMBEDDING_MODEL", "all-MiniLM-L6-v2"),
+        "top_k": TOP_K, "config": row, "metrics": agg,
+        "per_question": per_question,
+    }
+    (RUNS_DIR / f"{stamp}.json").write_text(
+        json.dumps(result, indent=2), encoding="utf-8"
+    )
+
+
+def _append_sweep_csv(sweep_csv: str | None, stamp: str, row: dict[str, Any]) -> None:
+    SWEEPS_DIR.mkdir(parents=True, exist_ok=True)
+    path = Path(sweep_csv) if sweep_csv else SWEEPS_DIR / f"{stamp}.csv"
+    write_header = not path.exists()
+    with path.open("a", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=CSV_FIELDS)
+        if write_header:
+            writer.writeheader()
+        writer.writerow(row)
 
 
 if __name__ == "__main__":

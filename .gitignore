@@ -19,3 +19,4 @@ backend/uploads/
 
 # Eval harness run artifacts (generated)
 backend/tests/eval/runs/*.json
+backend/tests/eval/runs/sweeps/*.csv
