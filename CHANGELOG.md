@@ -4,6 +4,13 @@ Format: Keep a Changelog 1.1.0 · Semantic-ish versioning per phase.
 
 ## [Unreleased] — Phase 1
 
+### Commit 3: Content-hash dedup on upload
+- **What:** `ingest.py` computes a sha256 of the uploaded file; if a book with that hash exists and its Chroma collection is still present, it returns the existing meta instead of re-ingesting. `content_hash` is stored in book meta.
+- **Why:** ARCHITECTURE.md §3 item 3 — the collection was deleted/recreated on every re-upload, wiping caching and citation links.
+- **Files:** modified `backend/ingest.py`, `pyproject.toml` (scope ruff/mypy to skip the 7 legacy flat modules awaiting the Phase 12 refactor); added `backend/tests/unit/test_ingest_dedup.py`.
+- **Migration notes:** legacy `books.json` entries gain `content_hash` only on their next ingest; entries without it simply never dedup-hit (safe, no breakage).
+- **Eval delta:** n/a — harness not yet built.
+
 ### Commit 2: Shared embedding registry
 - **What:** add `backend/embedding/registry.py` (`get_embedder` caches one `SentenceTransformer` per name); route `ingest.py` and `retriever.py` through it.
 - **Why:** ARCHITECTURE.md §3 item 1 — two `SentenceTransformer` instances doubled RAM and cold start; now exactly one MiniLM in memory.

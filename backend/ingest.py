@@ -80,6 +80,31 @@ class IngestionService:
         s = re.sub(r"[^a-zA-Z0-9]+", "_", s.lower()).strip("_")
         return s[:44] or "book"
 
+    @staticmethod
+    def _file_sha256(path: str) -> str:
+        """Streaming sha256 of the file's bytes."""
+        h = hashlib.sha256()
+        with open(path, "rb") as f:
+            for block in iter(lambda: f.read(65536), b""):
+                h.update(block)
+        return h.hexdigest()
+
+    def _find_book_by_hash(self, content_hash: str) -> Optional[Dict]:
+        """Return an existing book meta whose content_hash matches, else None."""
+        for meta in self.books_meta.values():
+            if meta.get("content_hash") == content_hash:
+                return meta
+        return None
+
+    def _collection_exists(self, name: str) -> bool:
+        if not name:
+            return False
+        try:
+            self.client.get_collection(name)
+            return True
+        except Exception:
+            return False
+
     def _parse_pdf(self, path: str) -> Tuple[List[Dict], Optional[List[Dict]]]:
         doc = fitz.open(path)
         pages = [
@@ -279,6 +304,14 @@ class IngestionService:
             }
 
     def ingest(self, path: str, original_name: str = "") -> Dict:
+        # Content-hash dedup (ARCHITECTURE.md §3 item 3): if this exact file was
+        # already ingested AND its Chroma collection still exists, reuse it
+        # instead of wiping and re-embedding.
+        content_hash = self._file_sha256(path)
+        existing = self._find_book_by_hash(content_hash)
+        if existing and self._collection_exists(existing.get("collection", "")):
+            return existing
+
         ext = Path(path).suffix.lower()
         if ext == ".pdf":
             pages, outline = self._parse_pdf(path)
@@ -337,6 +370,7 @@ class IngestionService:
             "chunk_count": len(chunks),
             "page_count": len(pages),
             "source_file": str(path),
+            "content_hash": content_hash,
             "status": "ready",
         }
         self.books_meta[book_id] = meta

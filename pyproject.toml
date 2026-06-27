@@ -43,6 +43,18 @@ package = false
 line-length = 100
 target-version = "py311"
 src = ["backend"]
+# Legacy flat modules are scheduled for the Phase 12 refactor (ARCHITECTURE.md
+# §5/§12); they are wired through new code via thin adapters and intentionally
+# left un-linted here so new-code lint stays signal. New packages are checked.
+extend-exclude = [
+    "backend/ingest.py",
+    "backend/retriever.py",
+    "backend/professor.py",
+    "backend/quiz_engine.py",
+    "backend/evaluator.py",
+    "backend/evaluator_paid.py",
+    "backend/main.py",
+]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "W", "UP", "B"]
@@ -53,6 +65,32 @@ mypy_path = "backend"
 explicit_package_bases = true
 namespace_packages = true
 ignore_missing_imports = true
+# Same rationale as ruff's extend-exclude: legacy flat modules await Phase 12.
+exclude = [
+    '[\\/]\.venv[\\/]',
+    'ingest\.py$',
+    'retriever\.py$',
+    'professor\.py$',
+    'quiz_engine\.py$',
+    'evaluator\.py$',
+    'evaluator_paid\.py$',
+    'main\.py$',
+]
+
+# When new code imports a legacy module, treat it as Any rather than following
+# in and re-reporting that module's (pre-Phase-12) type debt.
+[[tool.mypy.overrides]]
+module = [
+    "ingest",
+    "retriever",
+    "professor",
+    "quiz_engine",
+    "evaluator",
+    "evaluator_paid",
+    "main",
+]
+follow_imports = "skip"
+ignore_errors = true
 
 # Heavy ML / parsing libs: treat as Any instead of crawling their import graph
 # (keeps type-checking fast and avoids false positives from untyped internals).
