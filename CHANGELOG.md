@@ -4,6 +4,13 @@ Format: Keep a Changelog 1.1.0 · Semantic-ish versioning per phase.
 
 ## [Unreleased] — Phase 1
 
+### Commit 2: Shared embedding registry
+- **What:** add `backend/embedding/registry.py` (`get_embedder` caches one `SentenceTransformer` per name); route `ingest.py` and `retriever.py` through it.
+- **Why:** ARCHITECTURE.md §3 item 1 — two `SentenceTransformer` instances doubled RAM and cold start; now exactly one MiniLM in memory.
+- **Files:** added `backend/embedding/__init__.py`, `backend/embedding/registry.py`, `backend/tests/unit/test_embedding_registry.py`; modified `backend/ingest.py`, `backend/retriever.py`, `pyproject.toml` (mypy overrides for heavy libs).
+- **Migration notes:** None — internal import change, API and behavior unchanged.
+- **Eval delta:** n/a — harness not yet built.
+
 ### Commit 1: pyproject.toml + Makefile + uv lockfile
 - **What:** Replace flat `requirements.txt` with `pyproject.toml` (default/dev/eval groups) managed by `uv`; add a `Makefile` (install/run/test/eval) and `uv.lock`.
 - **Why:** ARCHITECTURE.md §3 item — flat requirements give an unstable dep graph; Pre-Phase 0 needs a pinned, grouped dependency tree before anything else.

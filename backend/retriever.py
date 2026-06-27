@@ -6,8 +6,9 @@ from typing import List, Dict, Optional
 import numpy as np
 import chromadb
 from chromadb.config import Settings
-from sentence_transformers import SentenceTransformer
 from dotenv import load_dotenv
+
+from embedding.registry import get_embedder
 
 load_dotenv()
 
@@ -28,7 +29,7 @@ class Retriever:
             path=str(CHROMA_DIR),
             settings=Settings(anonymized_telemetry=False),
         )
-        self.embedder = SentenceTransformer(EMBED_MODEL_NAME)
+        self.embedder = get_embedder(EMBED_MODEL_NAME)
 
     def _resolve_collection(self, book_id: str):
         for c in self.client.list_collections():

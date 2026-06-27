@@ -8,12 +8,13 @@ from typing import List, Dict, Any, Optional, Tuple
 
 import fitz  # PyMuPDF
 from docx import Document
-from sentence_transformers import SentenceTransformer
 import chromadb
 from chromadb.config import Settings
 from groq import Groq
 from dotenv import load_dotenv
 import tiktoken
+
+from embedding.registry import get_embedder
 
 load_dotenv()
 
@@ -49,7 +50,7 @@ def _roman_to_int(s: str) -> Optional[int]:
 
 class IngestionService:
     def __init__(self):
-        self.embedder = SentenceTransformer(EMBED_MODEL_NAME)
+        self.embedder = get_embedder(EMBED_MODEL_NAME)
         self.client = chromadb.PersistentClient(
             path=str(CHROMA_DIR),
             settings=Settings(anonymized_telemetry=False),
