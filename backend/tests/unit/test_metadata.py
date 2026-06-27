@@ -68,10 +68,12 @@ def test_build_metadata_has_new_and_legacy_scalar_fields():
     )
     for key in (
         "doc_id", "chunk_id", "section_path", "heading", "level", "page_start",
-        "page_end", "token_count", "content_hash", "chapter_number",
-        "chapter_title", "page_number", "chunk_index", "book_title",
+        "page_end", "token_count", "content_hash", "chunking_strategy",
+        "chapter_number", "chapter_title", "page_number", "chunk_index",
+        "book_title",
     ):
         assert key in md
+    assert md["chunking_strategy"] == "fixed"  # Chunk default strategy
     assert md["page_number"] == md["page_start"] == 2
     assert md["section_path"] == "My Book > Chapter 1: Intro > Background"
     # Chroma requires scalar metadata values.

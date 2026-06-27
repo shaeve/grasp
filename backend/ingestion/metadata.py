@@ -97,6 +97,7 @@ def build_metadata(
         "page_end": int(chunk.page_end),
         "token_count": int(chunk.token_count),
         "content_hash": content_hash(chunk.text),
+        "chunking_strategy": chunk.strategy,
         # --- backward-compatible fields (frontend + quiz pipeline) ---
         "book_title": book_title,
         "chapter_number": int(chapter_number),

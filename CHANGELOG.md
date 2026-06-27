@@ -2,7 +2,14 @@
 All notable changes to AskTheBook. Newest first.
 Format: Keep a Changelog 1.1.0 · Semantic-ish versioning per phase.
 
-## [Unreleased]
+## [Unreleased] — Phase 2
+
+### Commit 1: chunking/ package + Chunker ABC + move fixed chunker
+- **What:** convert `ingestion/chunking.py` into a `chunking/` package — `base.py` (`Chunk`, `ChunkConfig`, `Chunker` ABC, `count_tokens`), `fixed.py` (Phase 1 chunker moved verbatim as `FixedChunker`), `__init__.py` (re-exports + a `chunk_doctree` back-compat shim). Add a `strategy` field to `Chunk` and a `chunking_strategy` value to chunk metadata.
+- **Why:** ARCHITECTURE.md §5 chunking/ + Decision Ledger #2 — a swappable chunker interface so the semantic chunker can be compared against the fixed one.
+- **Files:** added `backend/ingestion/chunking/{base,fixed,__init__}.py`, `backend/tests/unit/test_fixed_chunker_parity.py`; modified `backend/ingestion/metadata.py`, `backend/tests/unit/test_metadata.py`; removed `backend/ingestion/chunking.py`.
+- **Migration notes:** None — `from ingestion.chunking import Chunk, chunk_doctree` still works via the shim; `/upload` behavior unchanged.
+- **Eval delta:** unchanged from Phase 1 (no pipeline behavior change; parity test proves FixedChunker == Phase 1 chunker).
 
 ## [Phase 1] — 2026-06-28
 
