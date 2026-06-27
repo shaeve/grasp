@@ -4,6 +4,13 @@ Format: Keep a Changelog 1.1.0 · Semantic-ish versioning per phase.
 
 ## [Unreleased] — Phase 1
 
+### Commit 8: Docling parser + cleaning
+- **What:** add `parsers/docling.py` (DocumentConverter → DocTree, heading hierarchy + page spans, OCR only when text density < 50 chars/page), `parsers/fallback.py` (PyMuPDF), and `cleaning.py` (strip repeated headers/footers, collapse blank lines, drop control chars — on section text).
+- **Why:** ARCHITECTURE.md Phase 1 items 9–10 — layout-aware parsing + cleaning beat the legacy page-local parser.
+- **Files:** added `ingestion/parsers/docling.py`, `ingestion/parsers/fallback.py`, `ingestion/cleaning.py`, `tests/unit/test_docling_parser.py`, `test_fallback_parser.py`, `test_cleaning.py`; modified `pyproject.toml`, `uv.lock`.
+- **Migration notes:** new deps `docling==2.107.0`, `docling-core==2.85.0`. numpy stays <2 (chromadb pin); a uv `override-dependencies` forces `opencv-python==4.10.0.84` so docling's OCR extra doesn't drag in numpy≥2. Scanned-PDF OCR is best-effort and degrades to the legacy fallback.
+- **Eval delta:** unchanged from Commit 6 baseline — Docling is not wired into `/upload` until Commit 10.
+
 ### Commit 7: Ingestion package skeleton + base/txt parsers
 - **What:** add the `backend/ingestion/` package with `parsers/base.py` (the normalized `DocTree`/`Section` dataclasses, a `walk` helper, and the `Parser` ABC) and `parsers/txt.py` (plain-text fallback). Pure code; nothing wired into `/upload` yet.
 - **Why:** ARCHITECTURE.md §5 + Phase 1 — every parser must return the SAME tree so cleaning/chunking/metadata stay parser-agnostic.

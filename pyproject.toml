@@ -21,6 +21,8 @@ dependencies = [
     "tiktoken==0.7.0",
     "numpy==1.26.4",
     "structlog>=24.1",
+    "docling==2.107.0",
+    "docling-core==2.85.0",
 ]
 
 # PEP 735 dependency groups. `make install` syncs all of them.
@@ -39,6 +41,11 @@ eval = [
 # backend/ is a flat module layout, not an installable package (yet — see
 # ARCHITECTURE.md §5/§12). Treat the project as virtual so uv only manages deps.
 package = false
+# chromadb 0.5.5 pins numpy<2.0, but docling's OCR extra (rapidocr) pulls a
+# newer opencv that wants numpy>=2. Force a numpy<2-compatible opencv so the
+# whole graph stays on numpy 1.26. The OCR path is only hit for scanned PDFs and
+# otherwise degrades to the legacy PyMuPDF fallback.
+override-dependencies = ["opencv-python==4.10.0.84"]
 
 [tool.ruff]
 line-length = 100
