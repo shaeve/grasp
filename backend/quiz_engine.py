@@ -7,10 +7,14 @@ from typing import List, Dict, Optional, Tuple
 from groq import Groq
 from dotenv import load_dotenv
 
+from monitoring.logging import get_logger
+
 load_dotenv()
 
 GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
+
+log = get_logger("quiz")
 
 
 def _strip_fences(text: str) -> str:
@@ -22,7 +26,7 @@ def _strip_fences(text: str) -> str:
 
 def _safe_json_load(text: str):
     if not text:
-        print("[DEBUG] _safe_json_load received empty text")
+        log.info("json_load.empty")
         return None
     cleaned = _strip_fences(text)
     # Try direct parse
@@ -38,7 +42,7 @@ def _safe_json_load(text: str):
                 return json.loads(m.group(1))
             except json.JSONDecodeError:
                 continue
-    print(f"[DEBUG] _safe_json_load failed. Raw response: {repr(text[:500])}")
+    log.info("json_load.failed", raw=text[:500])
     return None
 
 
@@ -78,7 +82,7 @@ class QuizEngine:
             "cognitive_demand must be one of: recall, understanding, application, analysis\n\n"
             "JSON array:"
         )
-        print(f"[DEBUG] extract_concepts prompt length: {len(prompt)} chars")
+        log.info("extract_concepts.prompt", chars=len(prompt))
         msg = self.client.chat.completions.create(
             model=GROQ_MODEL,
             max_tokens=1000,
@@ -86,7 +90,7 @@ class QuizEngine:
             messages=[{"role": "user", "content": prompt}],
         )
         raw = msg.choices[0].message.content
-        print(f"[DEBUG] extract_concepts raw: {repr(raw[:300])}")
+        log.info("extract_concepts.raw", raw=raw[:300])
         data = _safe_json_load(raw)
         return data if isinstance(data, list) else []
 
@@ -115,7 +119,7 @@ class QuizEngine:
             '"model_answer": "...", "why_this_question_matters": "...", "hint": "..."}]\n\n'
             "JSON array:"
         )
-        print(f"[DEBUG] generate_questions prompt length: {len(prompt)} chars")
+        log.info("generate_questions.prompt", chars=len(prompt))
         msg = self.client.chat.completions.create(
             model=GROQ_MODEL,
             max_tokens=2000,
@@ -123,7 +127,7 @@ class QuizEngine:
             messages=[{"role": "user", "content": prompt}],
         )
         raw = msg.choices[0].message.content
-        print(f"[DEBUG] generate_questions raw response: {repr(raw[:300])}")
+        log.info("generate_questions.raw", raw=raw[:300])
         data = _safe_json_load(raw)
         if not isinstance(data, list):
             return []

@@ -20,6 +20,7 @@ dependencies = [
     "pydantic==2.9.0",
     "tiktoken==0.7.0",
     "numpy==1.26.4",
+    "structlog>=24.1",
 ]
 
 # PEP 735 dependency groups. `make install` syncs all of them.

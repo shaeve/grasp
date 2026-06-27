@@ -4,6 +4,13 @@ Format: Keep a Changelog 1.1.0 · Semantic-ish versioning per phase.
 
 ## [Unreleased] — Phase 1
 
+### Commit 5: structlog + request-id middleware
+- **What:** add `backend/monitoring/logging.py` (structlog config + `RequestIdMiddleware`), wire both into `main.py`, and replace the 6 `print` debug statements in `quiz_engine.py` with short `log.info(...)` events.
+- **Why:** ARCHITECTURE.md §3 item 9 — no request IDs / structured logging; prints only. This is the base Langfuse hooks into (Phase 11).
+- **Files:** added `backend/monitoring/__init__.py`, `backend/monitoring/logging.py`, `backend/tests/unit/test_monitoring_logging.py`; modified `backend/main.py`, `backend/quiz_engine.py`, `pyproject.toml`, `uv.lock`.
+- **Migration notes:** new dep `structlog`; new optional env `LOG_JSON=true` for JSON logs. Responses now carry an `X-Request-ID` header (additive). No print statements remain in backend code.
+- **Eval delta:** n/a — harness not yet built.
+
 ### Commit 4: SQLite store for sessions + quizzes
 - **What:** add `backend/stores/sqlite_store.py` (stdlib `sqlite3`, WAL, connection-per-call) and replace the process-local `SESSIONS`/`QUIZZES` dicts in `main.py` with it.
 - **Why:** ARCHITECTURE.md §3 item 4 — in-memory state was lost on reload and unsafe under multi-worker uvicorn.

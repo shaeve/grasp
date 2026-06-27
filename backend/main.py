@@ -15,14 +15,18 @@ from professor import ProfessorService
 from quiz_engine import QuizEngine
 from evaluator import QuestionEvaluator
 from stores.sqlite_store import SQLiteStore
+from monitoring.logging import RequestIdMiddleware, configure_logging, get_logger
 
 load_dotenv()
+configure_logging()
+log = get_logger("api")
 
 UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", "./uploads"))
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 app = FastAPI(title="Book Professor API", version="0.1.0")
 
+app.add_middleware(RequestIdMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173", "http://localhost:3000"],
@@ -79,9 +83,13 @@ async def upload(file: UploadFile = File(...)):
     file_id = uuid.uuid4().hex[:12]
     target = UPLOAD_DIR / f"{file_id}{suffix}"
     target.write_bytes(await file.read())
+    log.info("upload.received", filename=file.filename, suffix=suffix)
     try:
-        return ingestion.ingest(str(target), original_name=file.filename)
+        meta = ingestion.ingest(str(target), original_name=file.filename)
+        log.info("upload.ingested", book_id=meta.get("book_id"), chunks=meta.get("chunk_count"))
+        return meta
     except Exception as e:
+        log.info("upload.failed", error=str(e))
         raise HTTPException(500, f"Ingestion failed: {e}")
 
 
