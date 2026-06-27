@@ -4,6 +4,13 @@ Format: Keep a Changelog 1.1.0 · Semantic-ish versioning per phase.
 
 ## [Unreleased] — Phase 1
 
+### Commit 6: Eval harness + sample dataset
+- **What:** add `backend/tests/eval/` — a synthetic, license-clear sample book (`the_veltrine_handbook.docx`, invented facts so answers require retrieval), 15 labelled Q/A (`questions.jsonl`), pure scoring functions (`eval_metrics.py`), and `run.py` which ingests, runs the chat path, and writes `runs/<ts>.json`.
+- **Why:** ARCHITECTURE.md §7 Pre-Phase 0 — "without this, better is opinion"; the harness every later phase is judged against.
+- **Files:** added `eval_metrics.py`, `run.py`, `datasets/sample_book/{build_book.py,the_veltrine_handbook.docx,questions.jsonl,README.md}`, `runs/.gitkeep`, `backend/tests/unit/test_eval_metrics.py`.
+- **Migration notes:** `make eval` runs it; override with `EVAL_BOOK`/`EVAL_QUESTIONS`. Run JSON is gitignored. Recall@5 = gold evidence-phrase chunk hit; faithfulness proxy = fraction of answers with no ungrounded sentence.
+- **Eval delta (legacy baseline):** Recall@5 **1.0** · faithfulness proxy **0.40** (avg grounded 0.869) · avg chunks/doc **2** · parser **legacy**.
+
 ### Commit 5: structlog + request-id middleware
 - **What:** add `backend/monitoring/logging.py` (structlog config + `RequestIdMiddleware`), wire both into `main.py`, and replace the 6 `print` debug statements in `quiz_engine.py` with short `log.info(...)` events.
 - **Why:** ARCHITECTURE.md §3 item 9 — no request IDs / structured logging; prints only. This is the base Langfuse hooks into (Phase 11).
