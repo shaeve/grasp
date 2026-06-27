@@ -4,6 +4,13 @@ Format: Keep a Changelog 1.1.0 · Semantic-ish versioning per phase.
 
 ## [Unreleased] — Phase 1
 
+### Commit 9: Section-bounded chunking + metadata
+- **What:** add `ingestion/chunking.py` (tiktoken windows of 512 tokens / 64 overlap, never crossing a section) and `ingestion/metadata.py` (chunk_id, content_hash, section_path, heading/level, page span, token_count + the legacy chapter_number/chapter_title/page_number/chunk_index/book_title fields; chapters derived from level-1 headings).
+- **Why:** ARCHITECTURE.md Phase 1 items 11–12 — section-bounded chunks beat page-local ones; rich + backward-compatible metadata.
+- **Files:** added `ingestion/chunking.py`, `ingestion/metadata.py`, `tests/unit/test_chunking.py`, `tests/unit/test_metadata.py`.
+- **Migration notes:** None yet — these modules are consumed by `IngestionServiceV2` in Commit 10. All Chroma metadata values stay scalar.
+- **Eval delta:** unchanged from Commit 6 baseline — pipeline wired in Commit 10.
+
 ### Commit 8: Docling parser + cleaning
 - **What:** add `parsers/docling.py` (DocumentConverter → DocTree, heading hierarchy + page spans, OCR only when text density < 50 chars/page), `parsers/fallback.py` (PyMuPDF), and `cleaning.py` (strip repeated headers/footers, collapse blank lines, drop control chars — on section text).
 - **Why:** ARCHITECTURE.md Phase 1 items 9–10 — layout-aware parsing + cleaning beat the legacy page-local parser.
