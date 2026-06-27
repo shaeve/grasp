@@ -4,6 +4,13 @@ Format: Keep a Changelog 1.1.0 · Semantic-ish versioning per phase.
 
 ## [Unreleased] — Phase 1
 
+### Commit 7: Ingestion package skeleton + base/txt parsers
+- **What:** add the `backend/ingestion/` package with `parsers/base.py` (the normalized `DocTree`/`Section` dataclasses, a `walk` helper, and the `Parser` ABC) and `parsers/txt.py` (plain-text fallback). Pure code; nothing wired into `/upload` yet.
+- **Why:** ARCHITECTURE.md §5 + Phase 1 — every parser must return the SAME tree so cleaning/chunking/metadata stay parser-agnostic.
+- **Files:** added `backend/ingestion/__init__.py`, `backend/ingestion/parsers/__init__.py`, `backend/ingestion/parsers/base.py`, `backend/ingestion/parsers/txt.py`, `backend/tests/unit/test_parsers.py`.
+- **Migration notes:** None — new code only, no imports into the running app yet.
+- **Eval delta:** unchanged from Commit 6 (no pipeline change): Recall@5 1.0 · faithfulness proxy 0.40 · avg chunks/doc 2 · parser legacy.
+
 ### Commit 6: Eval harness + sample dataset
 - **What:** add `backend/tests/eval/` — a synthetic, license-clear sample book (`the_veltrine_handbook.docx`, invented facts so answers require retrieval), 15 labelled Q/A (`questions.jsonl`), pure scoring functions (`eval_metrics.py`), and `run.py` which ingests, runs the chat path, and writes `runs/<ts>.json`.
 - **Why:** ARCHITECTURE.md §7 Pre-Phase 0 — "without this, better is opinion"; the harness every later phase is judged against.
