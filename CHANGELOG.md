@@ -2,7 +2,24 @@
 All notable changes to AskTheBook. Newest first.
 Format: Keep a Changelog 1.1.0 · Semantic-ish versioning per phase.
 
-## [Unreleased] — Phase 2
+## [Unreleased]
+
+## [Phase 2] — 2026-06-28
+
+### Commit 5: Sweep + Decision Ledger #2 — semantic chunking ✅
+- **What:** ran the 9-config `target_tokens × overlap` sweep on the 15-Q/A book and recorded the verdict in ARCHITECTURE.md (Decision Ledger #2 + sweep block, §7.1 Phase 2 marked done). The default stays the canonical semantic/512/64/128 (already set in Commit 3 — it is the winner).
+- **Why:** ARCHITECTURE.md Phase 2 / Decision Ledger #2 acceptance: ≥ baseline Recall@5 AND faithfulness.
+- **Sweep (baseline = Phase 1 Docling fixed chunker):**
+
+  | strategy | target | overlap | chunks/doc | avg tok | Recall@5 | faith |
+  |---|---|---|---|---|---|---|
+  | fixed (baseline) | 512 | 64 | 13 | 45.0 | 1.00 | 0.00 |
+  | semantic | 384–1024 | 0–128 | 7 | 83.6 | 1.00 | 0.00 |
+
+  (all 8 semantic configs identical — see note below.)
+- **Verdict: ✅ keep.** Recall@5 1.00 = 1.00 and faithfulness 0.00 = 0.00 (both ≥ baseline), with chunks/doc **13 → 7 (−46%)** — a real downstream saving. The `target × overlap` axes were non-discriminative on this small book (sections < min_tokens; chapters merge fully below target 384, so splitting/overlap never fire); Phase 3's harder 30–40 Q/A set will exercise them.
+- **Files:** modified `ARCHITECTURE.md`, `CHANGELOG.md`.
+- **Eval delta:** chunks/doc 13 → 7 · avg chunk tokens 45.0 → 83.6 · Recall@5 1.0 → 1.0 · faithfulness proxy 0.0 → 0.0.
 
 ### Commit 4: Eval harness CLI flags + sweep CSV
 - **What:** `run.py` gains `--chunking/--target-tokens/--overlap/--min-tokens/--sweep-csv`, isolates each run in a throwaway temp Chroma dir (fresh ingest, no dedup collisions, user index untouched), computes `avg_chunk_tokens` + per-query `latency_ms`, and appends a row (timestamp, git_sha, config, metrics) to `runs/sweeps/<ts>.csv`.

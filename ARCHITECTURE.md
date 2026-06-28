@@ -21,7 +21,7 @@ Every feature has a problem, a metric, an acceptance criterion, and an outcome. 
 | # | Feature | Problem it solves | Metric | Keep if | Outcome |
 |---|---|---|---|---|---|
 | 1 | Docling ingestion | Page-local chunking broke concepts at page edges | Avg chunks/doc, Recall@5 | Higher granularity at ≥ baseline Recall | ✅ chunks/doc 2 → 13, Recall@5 1.0 → 1.0 (Phase 1) |
-| 2 | Semantic chunking | Section-bounded fixed chunking still splits mid-paragraph | Recall@5, Faithfulness | ≥ baseline on both | ⏳ Phase 2 |
+| 2 | Semantic chunking | Section-bounded fixed chunking still splits mid-paragraph | Recall@5, Faithfulness | ≥ baseline on both | ✅ chunks/doc 13 → 7 (−46%) at Recall@5 1.00 = 1.00, faithfulness 0.00 = 0.00 (Phase 2; see sweep below) |
 | 3 | BGE-Large embeddings | MiniLM-384 may underperform on dense academic text | Recall@5, MRR | Beats MiniLM by ≥ 3% Recall@5 | ⏳ Phase 3 experiment |
 | 4 | Hybrid (vec + BM25 + RRF) | Vector search misses rare terms and named entities | Recall@5, MRR | Beats vector-only by ≥ 3% | ⏳ Phase 3 |
 | 5 | Cross-encoder rerank | Top-K precision is poor after pure similarity | Precision@5, MRR | Beats hybrid alone by ≥ 5% Precision@5 | ⏳ Phase 3 |
@@ -38,6 +38,26 @@ Every feature has a problem, a metric, an acceptance criterion, and an outcome. 
 | 16 | RAGAS pass | Word-overlap proxy is not a real metric | Faithfulness, Context Precision, Context Recall, Answer Correctness | Numbers exist and are tracked over time | ⏳ Phase 8 |
 
 **Kill rules fire.** A rejected row is a success — it proves the evaluation worked. The README will say "I implemented HyDE, measured it, and removed it because the gain didn't justify the latency" if that's what the numbers show.
+
+### Phase 2 sweep — Decision Ledger #2 (semantic chunking)
+
+`target_tokens × overlap` sweep on the 15-Q/A smoke book (`make eval`, k=5, isolated Chroma per run). Baseline = Phase 1 Docling **fixed** chunker.
+
+| strategy | target | overlap | chunks/doc | avg chunk tokens | Recall@5 | faithfulness proxy |
+|---|---|---|---|---|---|---|
+| fixed (baseline) | 512 | 64 | 13 | 45.0 | 1.00 | 0.00 |
+| semantic | 384 | 64 | 7 | 83.6 | 1.00 | 0.00 |
+| semantic | 512 | 64 | 7 | 83.6 | 1.00 | 0.00 |
+| semantic | 512 | 128 | 7 | 83.6 | 1.00 | 0.00 |
+| semantic | 768 | 128 | 7 | 83.6 | 1.00 | 0.00 |
+| semantic | 384 | 0 | 7 | 83.6 | 1.00 | 0.00 |
+| semantic | 512 | 0 | 7 | 83.6 | 1.00 | 0.00 |
+| semantic | 768 | 0 | 7 | 83.6 | 1.00 | 0.00 |
+| semantic | 1024 | 128 | 7 | 83.6 | 1.00 | 0.00 |
+
+**Outcome: ✅ keep.** Semantic chunking holds Recall@5 at the 1.00 ceiling and matches the faithfulness proxy (0.00 — a floor artifact of the word-overlap metric on this dataset; RAGAS replaces it in Phase 8), while cutting chunks/doc from **13 → 7 (−46%)** by merging each chapter's own text with its short subsections. Fewer, denser chunks are a direct downstream saving (fewer embeddings, cheaper cross-encoder rerank in Phase 3).
+
+The `target × overlap` axes were **non-discriminative on this book**: every section is shorter than `min_tokens` (128) and each chapter merges fully below the smallest `target` (384), so splitting/overlap never fire and all eight semantic configs are identical. Default kept at the canonical **semantic / target 512 / overlap 64 / min 128**. Phase 3 expands the dataset to 30–40 Q/A with hard cases that will exercise splitting and let the sweep differentiate.
 
 ---
 
@@ -463,7 +483,7 @@ client ──POST /chat──▶ api/v1/chat
 | Phase | Scope | Decision Ledger rows updated | Est. Claude Code time |
 |---|---|---|---|
 | **1 (done)** | Docling ingestion, async-ready, eval harness, sqlite store, structlog, content-hash dedup, shared embedder | #1 ✅ | (complete) |
-| **2** | Semantic chunking (heading-respecting, dynamic merge/split), chunk evaluation, sweep on `target_tokens × overlap` | #2 | 30–45 min |
+| **2 (done)** | Semantic chunking (heading-respecting, dynamic merge/split), chunk evaluation, sweep on `target_tokens × overlap` | #2 ✅ | (complete) |
 | **3** | Hybrid retrieval (vector + BM25 + RRF) + cross-encoder rerank + query rewriting + HyDE. Expand eval dataset to 30–40 Q/A with hard cases. Wire `experiments/` notebooks (BGE vs MiniLM, query-rewriting on/off, HyDE on/off). | #3, #4, #5, #6, #7 | 1.5–2 hrs |
 | **4** | Eval harness expansion + `experiments/` framework hardening: shared run logger, per-experiment `results.csv` with `config_json` + `notes` + `dataset_version`, `experiments/README.md`, template notebook | (no new rows; supports all experiments) | 45 min |
 | **5** | Generation upgrades: streaming responses (TTFT < 1.5s), citation enforcement, refusal on low rerank score, disk-backed caching keyed by `book_hash + feature + model + retrieval_config + prompt_hash` | #8, #9, #10, #11 | 1–1.5 hrs |
