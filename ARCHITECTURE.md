@@ -22,7 +22,7 @@ Every feature has a problem, a metric, an acceptance criterion, and an outcome. 
 |---|---|---|---|---|---|
 | 1 | Docling ingestion | Page-local chunking broke concepts at page edges | Avg chunks/doc, Recall@5 | Higher granularity at ≥ baseline Recall | ✅ chunks/doc 2 → 13, Recall@5 1.0 → 1.0 (Phase 1) |
 | 2 | Semantic chunking | Section-bounded fixed chunking still splits mid-paragraph | Recall@5, Faithfulness | ≥ baseline on both | ✅ chunks/doc 13 → 7 (−46%) at Recall@5 1.00 = 1.00, faithfulness 0.00 = 0.00 (Phase 2; see sweep below) |
-| 3 | BGE-Large embeddings | MiniLM-384 may underperform on dense academic text | Recall@5, MRR | Beats MiniLM by ≥ 3% Recall@5 | ⏳ Phase 3 experiment |
+| 3 | BGE-Large embeddings | MiniLM-384 may underperform on dense academic text | Recall@5, MRR | Beats MiniLM by ≥ 3% Recall@5 | ❌ rejected — Recall@5 1.00 = 1.00 (both at ceiling on the 7-chunk book), MRR 0.95 → 1.00, but **+0 Recall@5** at 2.6× embed cost (17.8s vs 7.1s) and 1024-d vs 384-d. MiniLM kept per "smallest within 1pt" (Phase 3, dataset v2) |
 | 4 | Hybrid (vec + BM25 + RRF) | Vector search misses rare terms and named entities | Recall@5, MRR | Beats vector-only by ≥ 3% | ⏳ Phase 3 |
 | 5 | Cross-encoder rerank | Top-K precision is poor after pure similarity | Precision@5, MRR | Beats hybrid alone by ≥ 5% Precision@5 | ⏳ Phase 3 |
 | 6 | Query rewriting | Short/vague queries embed poorly | Recall@5 | Beats baseline by ≥ 2% | ⏳ Phase 3 experiment |

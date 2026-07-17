@@ -4,6 +4,13 @@ Format: Keep a Changelog 1.1.0 · Semantic-ish versioning per phase.
 
 ## [Unreleased] — Phase 3
 
+### Commit 4: BGE vs MiniLM experiment (Decision Ledger #3 ❌)
+- **What:** `experiments/embedding/compare_minilm_vs_bge.ipynb` re-embeds the book with each model (query prefixes auto-applied), ranks by cosine, and logs Recall@5/10, MRR, embed latency, chunks/sec, vector_dim to `embedding/results.csv`.
+- **Why:** ARCHITECTURE Phase 3 #3 — measure whether BGE-large beats MiniLM before adopting a 3× larger model.
+- **Result:** MiniLM Recall@5 **1.00** / MRR 0.952 / 384-d / 7.1s; BGE Recall@5 **1.00** / MRR 1.00 / 1024-d / 17.8s. **Verdict ❌ reject:** BGE gives +0 Recall@5 (both saturate on the 7-chunk book) and only +0.05 MRR at 2.6× embed cost — fails the ≥3pp Recall@5 bar. Default embedding model **kept at MiniLM** per the "smallest model within 1pt" rule.
+- **Files:** added `experiments/embedding/compare_minilm_vs_bge.ipynb`, `experiments/embedding/results.csv` (2 rows); modified `ARCHITECTURE.md` (Decision Ledger #3).
+- **Eval delta:** no change to `/chat` (MiniLM retained).
+
 ### Commit 3: BGE-large in registry + query-side instruction prefixes
 - **What:** the shared embedding registry already caches any model by name, so BGE needs no refactor; add a model-name → instruction-prefix map plus `encode_query`/`encode_passages` that apply BGE/E5 query-side (and E5 passage-side) prefixes automatically. MiniLM gets none. Add `settings.embedding_model` (default MiniLM; switched to the sweep winner in Commit 4).
 - **Why:** ARCHITECTURE Phase 3 #3 — BGE/E5 need instruction prefixes to retrieve well; centralising them avoids per-caller mistakes.

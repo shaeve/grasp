@@ -1,1 +1,3 @@
 timestamp,git_sha,dataset_version,experiment,model,recall_at_5,recall_at_10,mrr,embed_latency_ms,chunks_per_sec,vector_dim,notes
+2026-07-18T04:17:44,31d56e4,v2,embedding,all-MiniLM-L6-v2,1.0,1.0,0.9519,7074.5,1.0,384,baseline
+2026-07-18T04:18:08,31d56e4,v2,embedding,BAAI/bge-large-en-v1.5,1.0,1.0,1.0,17816.7,0.4,1024,bge-large
