@@ -4,6 +4,13 @@ Format: Keep a Changelog 1.1.0 · Semantic-ish versioning per phase.
 
 ## [Unreleased] — Phase 3
 
+### Commit 3: BGE-large in registry + query-side instruction prefixes
+- **What:** the shared embedding registry already caches any model by name, so BGE needs no refactor; add a model-name → instruction-prefix map plus `encode_query`/`encode_passages` that apply BGE/E5 query-side (and E5 passage-side) prefixes automatically. MiniLM gets none. Add `settings.embedding_model` (default MiniLM; switched to the sweep winner in Commit 4).
+- **Why:** ARCHITECTURE Phase 3 #3 — BGE/E5 need instruction prefixes to retrieve well; centralising them avoids per-caller mistakes.
+- **Files:** modified `backend/embedding/registry.py`, `backend/embedding/__init__.py`, `backend/app/settings.py`; added `backend/tests/unit/test_embedding_prefixes.py`.
+- **Migration notes:** None live yet — helpers are used by the Commit 4 experiment; `/chat` still uses MiniLM until the experiment verdict.
+- **Eval delta:** measured in Commit 4.
+
 ### Commit 2: experiments/ framework scaffold
 - **What:** add `experiments/` — `shared/{dataset,metrics,run_logger,plot}.py` (dataset loader with version assert; Recall@K/Precision@K/MRR/Hit@K/percentile; one `log_run` that stamps timestamp/git_sha/dataset_version; matplotlib helpers), a README (notebook table + 5-step recipe + frozen-set callout), header-only `results.csv` per experiment, and an executable `_template.ipynb`.
 - **Why:** ARCHITECTURE Phase 3 — every later experiment reuses one dataset loader, one metric suite, and one run logger, so results are comparable.

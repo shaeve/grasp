@@ -20,6 +20,9 @@ class Settings(BaseSettings):
     overlap_tokens: int = 64
     min_tokens: int = 128
 
+    # Embedding model (Phase 3 #3). Switched to the sweep winner in Commit 4.
+    embedding_model: str = "all-MiniLM-L6-v2"
+
 
 def get_settings() -> Settings:
     """Construct Settings (reads the current environment)."""
