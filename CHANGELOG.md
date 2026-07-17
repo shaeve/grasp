@@ -2,7 +2,14 @@
 All notable changes to AskTheBook. Newest first.
 Format: Keep a Changelog 1.1.0 · Semantic-ish versioning per phase.
 
-## [Unreleased]
+## [Unreleased] — Phase 3
+
+### Commit 1: Eval dataset v2 (30 Q/A) + baselines
+- **What:** expand `questions.jsonl` to 30 Q/A across 5 categories (8 factual · 8 paraphrased · 6 multi-hop · 4 distractor · 4 out-of-scope) with `gold_evidence` lists + `category` + `notes`; add a `VERSION` file (v2). The harness now scores multi-hop as fractional recall over gold phrases, excludes out-of-scope from retrieval metrics, and writes a `dataset_version` column.
+- **Why:** ARCHITECTURE Phase 3 — the 15-Q/A smoke set saturated Recall@5 at 1.0; a harder distribution is needed to measure retrieval changes. `chunk_id` is `sha1(text[:200])` (chunker-dependent), so ground truth is content-based `gold_evidence`, resolved to chunks at eval time.
+- **Files:** modified `questions.jsonl`, `eval_metrics.py`, `run.py`, `test_eval_metrics.py`; added `VERSION`, `test_dataset_v2.py`.
+- **Migration notes:** `dataset_version` column added to eval CSVs; harness field `evidence` → `gold_evidence` (list).
+- **Eval delta (v2 baselines):** fixed Recall@5 **0.962** (13 chunks) · semantic Recall@5 **1.0** (7 chunks) · faithfulness 0.0. Recall@5 stays near ceiling on this small book, so MRR/Recall@1 and category breakdowns are the discriminating signals downstream.
 
 ## [Phase 2] — 2026-06-28
 

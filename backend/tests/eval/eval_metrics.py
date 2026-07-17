@@ -35,6 +35,22 @@ def recall_at_k(retrieved_texts: list[str], evidence: str) -> int:
     return int(any(chunk_contains_evidence(t, evidence) for t in retrieved_texts))
 
 
+def recall_at_k_multi(retrieved_texts: list[str], gold_evidence: list[str]) -> float:
+    """Fraction of gold evidence phrases whose containing chunk is retrieved.
+
+    Single-hop (1 phrase) -> 0.0/1.0; multi-hop (N phrases) needs all N chunks
+    retrieved for 1.0. Questions with no gold evidence (out-of-scope) return 1.0
+    and should be excluded by the caller.
+    """
+    if not gold_evidence:
+        return 1.0
+    found = sum(
+        1 for ev in gold_evidence
+        if any(chunk_contains_evidence(t, ev) for t in retrieved_texts)
+    )
+    return round(found / len(gold_evidence), 3)
+
+
 def _words(text: str) -> set[str]:
     return set(_WORD.findall(text.lower()))
 
@@ -80,15 +96,23 @@ def faithfulness_proxy(
 
 
 def aggregate(per_question: list[dict[str, Any]]) -> dict[str, Any]:
-    """Roll up per-question results. Faithfulness is averaged over answered Qs."""
+    """Roll up per-question results.
+
+    Recall is averaged over scored (in-scope) questions only — entries with a
+    None `recall_at_5` (out-of-scope) are skipped. Faithfulness is averaged over
+    answered questions.
+    """
     n = len(per_question)
-    recall = sum(q["recall_at_5"] for q in per_question) / n if n else 0.0
+    recalls = [q["recall_at_5"] for q in per_question if q.get("recall_at_5") is not None]
+    scored = len(recalls)
+    recall = sum(recalls) / scored if scored else 0.0
     faiths = [q["faithfulness"] for q in per_question if q.get("faithfulness")]
     m = len(faiths)
     faithful = sum(0 if f["has_unsupported_claim"] else 1 for f in faiths) / m if m else 0.0
     avg_ratio = sum(f["grounded_ratio"] for f in faiths) / m if m else 0.0
     return {
         "n": n,
+        "scored": scored,
         "answered": m,
         "recall_at_5": round(recall, 3),
         "faithfulness_proxy": round(faithful, 3),

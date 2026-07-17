@@ -37,10 +37,15 @@ DEFAULT_QUESTIONS = SAMPLE_DIR / "questions.jsonl"
 TOP_K = 5
 
 CSV_FIELDS = [
-    "timestamp", "git_sha", "chunking_strategy", "target_tokens", "overlap",
-    "min_tokens", "avg_chunks_per_doc", "avg_chunk_tokens", "recall_at_5",
+    "timestamp", "git_sha", "dataset_version", "chunking_strategy", "target_tokens",
+    "overlap", "min_tokens", "avg_chunks_per_doc", "avg_chunk_tokens", "recall_at_5",
     "faithfulness_proxy", "latency_ms",
 ]
+
+
+def dataset_version(questions_path: Path) -> str:
+    vfile = questions_path.parent / "VERSION"
+    return vfile.read_text(encoding="utf-8").strip() if vfile.exists() else "v1"
 
 
 def load_questions(path: Path) -> list[dict[str, Any]]:
@@ -121,28 +126,37 @@ def main() -> int:
     per_question: list[dict[str, Any]] = []
     latencies: list[float] = []
     for q in questions:
+        category = q.get("category", "factual")
         t0 = time.perf_counter()
         chunks = retriever.query(book_id=book_id, query=q["question"], k=TOP_K)
         texts = [c["text"] for c in chunks]
-        recall = eval_metrics.recall_at_k(texts, q["evidence"])
 
+        # out-of-scope questions have no gold chunk (refusal target, Phase 5) —
+        # excluded from retrieval + faithfulness metrics here.
+        recall: float | None
         faithfulness: dict[str, Any] | None
-        try:
-            answer_text, _citations, _hist = professor.answer(
-                book_summary=meta["book_summary"], chunks=chunks,
-                question=q["question"], history=[],
-            )
-        except Exception as exc:  # keep the harness running on API hiccups
-            answer_text = f"[error: {exc}]"
-        latencies.append((time.perf_counter() - t0) * 1000.0)
-        if answer_text.startswith("["):
+        answer_text = "[out_of_scope skipped]"
+        if category == "out_of_scope":
+            recall = None
             faithfulness = None
         else:
-            faithfulness = eval_metrics.faithfulness_proxy(answer_text, texts)
+            recall = eval_metrics.recall_at_k_multi(texts, q.get("gold_evidence", []))
+            try:
+                answer_text, _citations, _hist = professor.answer(
+                    book_summary=meta["book_summary"], chunks=chunks,
+                    question=q["question"], history=[],
+                )
+            except Exception as exc:  # keep the harness running on API hiccups
+                answer_text = f"[error: {exc}]"
+            faithfulness = (
+                None if answer_text.startswith("[")
+                else eval_metrics.faithfulness_proxy(answer_text, texts)
+            )
+        latencies.append((time.perf_counter() - t0) * 1000.0)
 
         per_question.append({
-            "id": q["id"], "question": q["question"], "evidence": q["evidence"],
-            "recall_at_5": recall,
+            "id": q["id"], "question": q["question"], "category": category,
+            "gold_evidence": q.get("gold_evidence", []), "recall_at_5": recall,
             "retrieved_chunk_ids": [c.get("id") for c in chunks],
             "answer": answer_text, "faithfulness": faithfulness,
         })
@@ -153,6 +167,7 @@ def main() -> int:
     row = {
         "timestamp": datetime.now().isoformat(timespec="seconds"),
         "git_sha": _git_sha(),
+        "dataset_version": dataset_version(questions_path),
         "chunking_strategy": strategy,
         "target_tokens": args.target_tokens,
         "overlap": args.overlap,
