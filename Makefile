@@ -23,5 +23,5 @@ eval:
 
 # Lint + type-check new code.
 lint:
-	uv run ruff check backend
-	uv run mypy backend
+	uv run ruff check backend experiments
+	uv run mypy backend experiments/shared

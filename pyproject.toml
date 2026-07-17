@@ -32,6 +32,10 @@ dev = [
     "ruff>=0.6",
     "mypy>=1.11",
     "pytest>=8.3",
+    "matplotlib>=3.7",
+    "notebook>=7",
+    "nbconvert>=7",
+    "ipykernel>=6",
 ]
 eval = [
     "ragas>=0.1",
@@ -117,10 +121,12 @@ module = [
     "tiktoken.*",
     "ragas.*",
     "datasets.*",
+    "matplotlib.*",
+    "rank_bm25.*",
 ]
 follow_imports = "skip"
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
-pythonpath = ["backend"]
+pythonpath = ["backend", "experiments"]
 testpaths = ["backend/tests"]

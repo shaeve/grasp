@@ -4,6 +4,13 @@ Format: Keep a Changelog 1.1.0 · Semantic-ish versioning per phase.
 
 ## [Unreleased] — Phase 3
 
+### Commit 2: experiments/ framework scaffold
+- **What:** add `experiments/` — `shared/{dataset,metrics,run_logger,plot}.py` (dataset loader with version assert; Recall@K/Precision@K/MRR/Hit@K/percentile; one `log_run` that stamps timestamp/git_sha/dataset_version; matplotlib helpers), a README (notebook table + 5-step recipe + frozen-set callout), header-only `results.csv` per experiment, and an executable `_template.ipynb`.
+- **Why:** ARCHITECTURE Phase 3 — every later experiment reuses one dataset loader, one metric suite, and one run logger, so results are comparable.
+- **Files:** added `experiments/**` (shared, README, template, results.csv scaffolds), `backend/tests/unit/test_experiments_shared.py`; modified `pyproject.toml` (pytest pythonpath, matplotlib/rank_bm25 mypy overrides, dev notebook deps), `Makefile` (lint scope), `uv.lock`.
+- **Migration notes:** notebooks run via `jupyter nbconvert --execute`; `make lint` now covers `experiments/`.
+- **Eval delta:** n/a (framework only).
+
 ### Commit 1: Eval dataset v2 (30 Q/A) + baselines
 - **What:** expand `questions.jsonl` to 30 Q/A across 5 categories (8 factual · 8 paraphrased · 6 multi-hop · 4 distractor · 4 out-of-scope) with `gold_evidence` lists + `category` + `notes`; add a `VERSION` file (v2). The harness now scores multi-hop as fractional recall over gold phrases, excludes out-of-scope from retrieval metrics, and writes a `dataset_version` column.
 - **Why:** ARCHITECTURE Phase 3 — the 15-Q/A smoke set saturated Recall@5 at 1.0; a harder distribution is needed to measure retrieval changes. `chunk_id` is `sha1(text[:200])` (chunker-dependent), so ground truth is content-based `gold_evidence`, resolved to chunks at eval time.
