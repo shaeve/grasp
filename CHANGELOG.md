@@ -4,6 +4,14 @@ Format: Keep a Changelog 1.1.0 · Semantic-ish versioning per phase.
 
 ## [Unreleased] — Phase 4
 
+### Commit 3: discriminative-metric warning (ceiling problem)
+- **What:** `log_run` gains an opt-in `primary_metrics=[...]` argument. Once ≥ 2 rows exist for the same experiment **and** dataset version, it computes the max pairwise spread (max − min) per declared metric column and emits a `MetricVarianceWarning` for any that moved **< 0.5pp**: *"metric 'X' shows N.NNpp variance across K configs — likely dataset saturation rather than a genuine tie. Consider MRR / Recall@1 / added_latency as primary."*
+- **Why:** Phase 3 discovered its own acceptance criteria were unsatisfiable only *after* running the experiments. With 7 chunks at k=5 every config returns the same *set*, so Recall@5, per-category Recall@5 and Precision@5 are structurally pinned; rows #4–#7 all carried a "≥ 5pp Recall@5" leg that could never fire. The logger now says so at measurement time instead of at write-up time.
+- **Scope of the check:** only rate-valued columns (0..1) are judged — "pp" is meaningless for a latency in ms — and only metrics the notebook explicitly declares, so the warning stays signal. Comparison widens as configs accumulate in the CSV.
+- **Validated against the real Phase 3 numbers:** replaying the hybrid-vs-vector rows, the guard flags `recall_at_5` (0.00pp) *and* `mrr` (0.9519 → 0.9551 = **0.32pp**) — correctly identifying that hybrid's headline MRR win was inside the noise floor, which is exactly the conclusion Decision Ledger #4 reached by hand.
+- **Files:** modified `experiments/shared/run_logger.py`, `experiments/_template.ipynb` (declares `primary_metrics`, re-executed clean in **5.9s**), `backend/tests/unit/test_experiments_shared.py` (+4 tests).
+- **Eval delta:** n/a (experiment framework only; no backend code touched).
+
 ### Commit 2: config-sanity assertions (dotenv-bug hardening)
 - **What:** two guards in `experiments/shared/run_logger.py` against runs that *look* measured but never applied their config.
   - `require_env(*keys)` — loads `backend/.env` **by absolute path** (never the caller's cwd), then raises `RuntimeError` naming every unset key. Empty string counts as missing, which is the exact state the Phase 3 bug produced.

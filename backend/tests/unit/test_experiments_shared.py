@@ -109,3 +109,54 @@ def test_log_run_silent_for_baseline_and_for_enabled_toggles(tmp_path):
             "embedding", {"model": "minilm"},
             {"mrr": 0.9}, "bge-large", tmp_path / "r.csv",
         )
+
+
+# --- C3: discriminative-metric warning (ceiling problem) ---
+
+def _log(csv_path, notes, **metrics):
+    return run_logger.log_run(
+        "retrieval", {"strategy": "hybrid"}, metrics, notes, csv_path,
+        primary_metrics=["recall_at_5", "mrr", "latency_p50_ms"],
+    )
+
+
+def test_saturated_primary_metric_warns(tmp_path):
+    """Recall@5 pinned at 1.0 across configs is the Phase 3 ceiling problem."""
+    csv_path = tmp_path / "r.csv"
+    _log(csv_path, "baseline", recall_at_5=1.0, mrr=0.9519, latency_p50_ms=33.0)
+    with pytest.warns(run_logger.MetricVarianceWarning, match="recall_at_5"):
+        _log(csv_path, "control", recall_at_5=1.0, mrr=0.9551, latency_p50_ms=42.0)
+
+
+def test_discriminating_metric_does_not_warn(tmp_path):
+    """MRR moved 3.2pp across the same two rows, so it must stay unflagged."""
+    csv_path = tmp_path / "r.csv"
+    _log(csv_path, "baseline", recall_at_5=1.0, mrr=0.9519, latency_p50_ms=33.0)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        _log(csv_path, "control", recall_at_5=1.0, mrr=0.9839, latency_p50_ms=42.0)
+    flagged = {
+        str(w.message).split("'")[1]
+        for w in caught
+        if issubclass(w.category, run_logger.MetricVarianceWarning)
+    }
+    assert flagged == {"recall_at_5"}  # mrr moved; latency is not a rate
+
+
+def test_single_row_never_warns(tmp_path):
+    """One config cannot demonstrate saturation."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", run_logger.MetricVarianceWarning)
+        _log(tmp_path / "r.csv", "baseline", recall_at_5=1.0, mrr=0.95)
+
+
+def test_no_warning_without_declared_primary_metrics(tmp_path):
+    """The check is opt-in — undeclared metrics are never judged."""
+    csv_path = tmp_path / "r.csv"
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", run_logger.MetricVarianceWarning)
+        for note in ("baseline", "control"):
+            run_logger.log_run(
+                "retrieval", {"strategy": "hybrid"}, {"recall_at_5": 1.0},
+                note, csv_path,
+            )

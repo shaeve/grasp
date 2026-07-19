@@ -31,9 +31,17 @@ _BACKEND_ENV = Path(__file__).resolve().parents[2] / "backend" / ".env"
 # Words in the experiment name / notes that mark a run as a deliberate control.
 _BASELINE_MARKERS = ("baseline", "default", "control")
 
+# A primary metric that moves less than this across every config is not
+# measuring anything on this dataset.
+_VARIANCE_THRESHOLD_PP = 0.5
+
 
 class ConfigSanityWarning(UserWarning):
     """A logged run looks like its config never reached the code path."""
+
+
+class MetricVarianceWarning(UserWarning):
+    """A declared primary metric is saturated — it cannot separate the configs."""
 
 
 def require_env(*keys: str) -> None:
@@ -77,6 +85,45 @@ def _warn_if_config_looks_unapplied(
     )
 
 
+def _warn_on_saturated_metrics(
+    path: Path, experiment: str, dataset_version: str, primary_metrics: list[str]
+) -> None:
+    """Warn when a declared primary metric barely moves across the logged configs.
+
+    Compares every row already in this CSV for the same experiment and dataset
+    version, so the check strengthens as configs accumulate. Only rate-valued
+    columns (0..1) are judged — "pp" is meaningless for a latency in ms.
+    """
+    with path.open(encoding="utf-8", newline="") as f:
+        rows = [
+            r for r in csv.DictReader(f)
+            if r.get("experiment") == experiment
+            and r.get("dataset_version") == dataset_version
+        ]
+    if len(rows) < 2:
+        return
+
+    for metric in primary_metrics:
+        values: list[float] = []
+        for r in rows:
+            try:
+                values.append(float(r[metric]))
+            except (KeyError, TypeError, ValueError):
+                continue
+        if len(values) < 2 or not all(0.0 <= v <= 1.0 for v in values):
+            continue
+        spread_pp = (max(values) - min(values)) * 100.0
+        if spread_pp < _VARIANCE_THRESHOLD_PP:
+            warnings.warn(
+                f"metric '{metric}' shows {spread_pp:.2f}pp variance across "
+                f"{len(values)} configs (< {_VARIANCE_THRESHOLD_PP}pp) — likely "
+                "dataset saturation rather than a genuine tie. Consider MRR / "
+                "Recall@1 / added_latency as primary.",
+                MetricVarianceWarning,
+                stacklevel=3,
+            )
+
+
 def git_sha() -> str:
     try:
         out = subprocess.run(
@@ -95,17 +142,22 @@ def log_run(
     notes: str,
     results_csv: str | Path,
     dataset_version: str | None = None,
+    primary_metrics: list[str] | None = None,
 ) -> dict[str, Any]:
     """Append one row to `results_csv` and return the row that was written.
 
     `dataset_version` defaults to the live VERSION file rather than a literal,
     so bumping the frozen set can never leave rows stamped with a stale version.
+
+    Declare `primary_metrics` to have the logger tell you when the metric your
+    verdict rests on has stopped discriminating between configs.
     """
     _warn_if_config_looks_unapplied(experiment, config, notes)
+    version = dataset_version or dataset.dataset_version()
     row: dict[str, Any] = {
         "timestamp": datetime.now().isoformat(timespec="seconds"),
         "git_sha": git_sha(),
-        "dataset_version": dataset_version or dataset.dataset_version(),
+        "dataset_version": version,
         "experiment": experiment,
         **config,
         **metrics,
@@ -127,4 +179,7 @@ def log_run(
         if write_header:
             writer.writeheader()
         writer.writerow({k: row.get(k, "") for k in fieldnames})
+
+    if primary_metrics:
+        _warn_on_saturated_metrics(path, experiment, version, primary_metrics)
     return row
