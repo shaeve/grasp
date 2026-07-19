@@ -1,7 +1,9 @@
 """Unit tests for the experiments/shared helpers (metrics, dataset, run_logger)."""
 
 import json
+import warnings
 
+import pytest
 from shared import dataset, metrics, run_logger
 
 
@@ -56,6 +58,54 @@ def test_log_run_emits_lossless_config_json(tmp_path):
     """config_json round-trips the config even for keys with no CSV column."""
     config = {"strategy": "hybrid", "rerank": False, "unlisted_knob": 7}
     row = run_logger.log_run(
-        "retrieval", config, {"mrr": 0.9}, "n", tmp_path / "results.csv",
+        "retrieval", config, {"mrr": 0.9}, "baseline", tmp_path / "results.csv",
     )
     assert json.loads(row["config_json"]) == config
+
+
+# --- C2: config-sanity assertions (dotenv-bug hardening) ---
+
+def test_require_env_raises_on_missing_key(monkeypatch):
+    monkeypatch.delenv("ATB_DEFINITELY_UNSET", raising=False)
+    with pytest.raises(RuntimeError, match="ATB_DEFINITELY_UNSET"):
+        run_logger.require_env("ATB_DEFINITELY_UNSET")
+
+
+def test_require_env_passes_when_set(monkeypatch):
+    monkeypatch.setenv("ATB_PRESENT", "x")
+    run_logger.require_env("ATB_PRESENT")  # must not raise
+
+
+def test_require_env_treats_empty_string_as_missing(monkeypatch):
+    """The dotenv bug left GROQ_API_KEY as "" — empty must count as missing."""
+    monkeypatch.setenv("ATB_EMPTY", "")
+    with pytest.raises(RuntimeError, match="ATB_EMPTY"):
+        run_logger.require_env("ATB_EMPTY")
+
+
+def test_log_run_warns_on_all_defaults_non_baseline(tmp_path):
+    with pytest.warns(run_logger.ConfigSanityWarning, match="all-defaults"):
+        run_logger.log_run(
+            "retrieval", {"strategy": "hybrid", "rerank": False, "rewrite": False},
+            {"mrr": 0.9}, "hybrid_plus_rewrite", tmp_path / "r.csv",
+        )
+
+
+def test_log_run_silent_for_baseline_and_for_enabled_toggles(tmp_path):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", run_logger.ConfigSanityWarning)
+        # named as a control -> all-defaults is expected
+        run_logger.log_run(
+            "retrieval", {"rerank": False, "rewrite": False},
+            {"mrr": 0.9}, "baseline_hybrid", tmp_path / "r.csv",
+        )
+        # a toggle is actually on -> config clearly reached the code path
+        run_logger.log_run(
+            "retrieval", {"rerank": False, "rewrite": True},
+            {"mrr": 0.9}, "hybrid_plus_rewrite", tmp_path / "r.csv",
+        )
+        # no boolean knobs at all (e.g. the embedding sweep) -> nothing to judge
+        run_logger.log_run(
+            "embedding", {"model": "minilm"},
+            {"mrr": 0.9}, "bge-large", tmp_path / "r.csv",
+        )

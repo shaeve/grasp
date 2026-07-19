@@ -4,6 +4,15 @@ Format: Keep a Changelog 1.1.0 · Semantic-ish versioning per phase.
 
 ## [Unreleased] — Phase 4
 
+### Commit 2: config-sanity assertions (dotenv-bug hardening)
+- **What:** two guards in `experiments/shared/run_logger.py` against runs that *look* measured but never applied their config.
+  - `require_env(*keys)` — loads `backend/.env` **by absolute path** (never the caller's cwd), then raises `RuntimeError` naming every unset key. Empty string counts as missing, which is the exact state the Phase 3 bug produced.
+  - `log_run` now emits a `ConfigSanityWarning` (warn, never raise) when a run logs an all-defaults config — every boolean toggle `False` — while *not* being named as a control (`baseline` / `default` / `control` in the experiment name or notes). Configs with no boolean knobs (e.g. the embedding sweep) are exempt, since there is nothing to judge.
+- **Why:** the first run of Phase 3 Commit 8 silently produced a zero delta. `load_dotenv()` resolved from the notebook's cwd (`experiments/retrieval/`), found no `.env`, left `GROQ_API_KEY` empty, and the query rewriter fell back to passthrough with no LLM call and no error. The numbers looked like a real measurement.
+- **Which guard catches what — honestly:** `require_env` is the one that catches the Phase 3 incident, at the top of the notebook before any config runs. The all-defaults warning catches the *adjacent* failure — a config dict that itself never got the knob set — which the Phase 3 run would **not** have tripped (its dict correctly said `rewrite=True`; only the code path fell back). They are complementary, not redundant.
+- **Files:** modified `experiments/shared/run_logger.py`, `experiments/_template.ipynb` (demonstrates `require_env` at the top, re-executed clean in **5.9s**), `backend/tests/unit/test_experiments_shared.py` (+5 tests).
+- **Eval delta:** n/a (experiment framework only; no backend code touched).
+
 ### Commit 1: experiments/ framework audit + drift fixes
 - **What:** audited what Phase 3 Commit 2 actually shipped against the promises in ARCHITECTURE §7.1 (Phase 4 row) and `experiments/README.md`.
 

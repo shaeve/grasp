@@ -15,12 +15,66 @@ from __future__ import annotations
 
 import csv
 import json
+import os
 import subprocess
+import warnings
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from dotenv import load_dotenv
 from shared import dataset
+
+# repo_root/backend/.env — resolved from this file, never from the caller's cwd.
+_BACKEND_ENV = Path(__file__).resolve().parents[2] / "backend" / ".env"
+
+# Words in the experiment name / notes that mark a run as a deliberate control.
+_BASELINE_MARKERS = ("baseline", "default", "control")
+
+
+class ConfigSanityWarning(UserWarning):
+    """A logged run looks like its config never reached the code path."""
+
+
+def require_env(*keys: str) -> None:
+    """Fail fast if any of `keys` is unset — call this at the top of a notebook.
+
+    Loads `backend/.env` by absolute path first. A bare `load_dotenv()` resolves
+    from the caller's cwd, so a notebook run from `experiments/retrieval/` finds
+    no `.env`, leaves `GROQ_API_KEY` empty, and every LLM-backed transform
+    degrades to a silent passthrough — which is exactly how the first run of
+    Phase 3 Commit 8 produced a bogus zero delta with no error.
+    """
+    if _BACKEND_ENV.exists():
+        load_dotenv(_BACKEND_ENV)
+    missing = [k for k in keys if not os.getenv(k)]
+    if missing:
+        raise RuntimeError(
+            f"missing required env var(s): {', '.join(missing)}. "
+            f"Checked {_BACKEND_ENV}. Experiments that need an LLM silently fall "
+            "back to passthrough without these, producing a zero delta that looks "
+            "like a real measurement — set them before running."
+        )
+
+
+def _warn_if_config_looks_unapplied(
+    experiment: str, config: dict[str, Any], notes: str
+) -> None:
+    """Warn when a non-baseline run logs an all-defaults (nothing enabled) config."""
+    toggles = [v for v in config.values() if isinstance(v, bool)]
+    if not toggles or any(toggles):
+        return
+    label = f"{experiment} {notes}".lower()
+    if any(marker in label for marker in _BASELINE_MARKERS):
+        return
+    warnings.warn(
+        f"run '{notes or experiment}' logged an all-defaults config "
+        f"({json.dumps(config, sort_keys=True, default=str)}) but is not named as a "
+        "baseline — the config likely was not applied to the code path. Verify the "
+        "knob reaches the retriever before trusting this row.",
+        ConfigSanityWarning,
+        stacklevel=3,
+    )
 
 
 def git_sha() -> str:
@@ -47,6 +101,7 @@ def log_run(
     `dataset_version` defaults to the live VERSION file rather than a literal,
     so bumping the frozen set can never leave rows stamped with a stale version.
     """
+    _warn_if_config_looks_unapplied(experiment, config, notes)
     row: dict[str, Any] = {
         "timestamp": datetime.now().isoformat(timespec="seconds"),
         "git_sha": git_sha(),
