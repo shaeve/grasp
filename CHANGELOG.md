@@ -2,7 +2,16 @@
 All notable changes to AskTheBook. Newest first.
 Format: Keep a Changelog 1.1.0 · Semantic-ish versioning per phase.
 
-## [Unreleased] — Phase 4
+## [Unreleased]
+
+## [Phase 4] — 2026-07-20
+
+### Commit 5: experiments/README.md — document the guards, record the lessons
+- **What:** document `require_env`, the config-sanity warning, the metric-variance warning and the per-category helpers, each with the call you actually write; add a **Lessons from Phase 3** section; refresh "How to add a new experiment" (now 6 steps) to route through them.
+- **Lessons recorded:** (a) the dotenv bug — a silent passthrough is indistinguishable from a null result, with the tell (an LLM-backed config with ~0ms added latency did not call an LLM); (b) the ceiling problem — rows #4–#7 each shipped a "≥ 5pp Recall@5" leg that was unsatisfiable before a single query ran, so rank-sensitive metrics are the default primaries on this dataset; (c) ad-hoc category logic — three notebooks, one metric definition, nothing enforcing that they agreed.
+- **Why:** the guards from Commits 2–4 only pay off if the next person reaches for them. Each lesson names the incident, the guard, and the rule of thumb, so Phase 6's topic-modeling experiment starts where Phase 3 finished rather than rediscovering it.
+- **Files:** modified `experiments/README.md`, `CHANGELOG.md`.
+- **Eval delta:** n/a (docs only; no backend code touched).
 
 ### Commit 4: per-category breakdown helpers
 - **What:** `shared/metrics.py` gains `per_category_recall(results, k)` → `{category: recall@k}` and `per_category_mrr(results)` → `{category: mrr}`.
