@@ -160,3 +160,48 @@ def test_no_warning_without_declared_primary_metrics(tmp_path):
                 "retrieval", {"strategy": "hybrid"}, {"recall_at_5": 1.0},
                 note, csv_path,
             )
+
+
+# --- C4: per-category breakdown helpers ---
+
+# Two factual questions (gold at rank 1 and rank 2) and one paraphrased miss.
+CATEGORY_FIXTURE = [
+    {
+        "category": "factual", "gold_evidence": ["412 fathoms"],
+        "ranked_texts": ["the depth is 412 fathoms", "filler"],
+    },
+    {
+        "category": "factual", "gold_evidence": ["nineteen nights"],
+        "ranked_texts": ["filler", "it lasted nineteen nights"],
+    },
+    {
+        "category": "paraphrased", "gold_evidence": ["tidal drift"],
+        "ranked_texts": ["filler", "more filler"],
+    },
+]
+
+
+def test_per_category_recall():
+    got = metrics.per_category_recall(CATEGORY_FIXTURE, 5)
+    assert got == {"factual": 1.0, "paraphrased": 0.0}
+
+
+def test_per_category_recall_respects_k():
+    """At k=1 only the rank-1 hit counts, halving factual recall."""
+    assert metrics.per_category_recall(CATEGORY_FIXTURE, 1)["factual"] == 0.5
+
+
+def test_per_category_mrr_discriminates_where_recall_saturates():
+    """Both factual questions hit within k=5, but MRR still separates 1/1 from 1/2."""
+    assert metrics.per_category_recall(CATEGORY_FIXTURE, 5)["factual"] == 1.0
+    assert metrics.per_category_mrr(CATEGORY_FIXTURE)["factual"] == 0.75  # (1 + 0.5)/2
+    assert metrics.per_category_mrr(CATEGORY_FIXTURE)["paraphrased"] == 0.0
+
+
+def test_per_category_skips_out_of_scope_records():
+    """Out-of-scope questions have no gold and would score a vacuous 1.0."""
+    with_oos = [
+        *CATEGORY_FIXTURE,
+        {"category": "out_of_scope", "gold_evidence": [], "ranked_texts": ["x"]},
+    ]
+    assert "out_of_scope" not in metrics.per_category_recall(with_oos, 5)

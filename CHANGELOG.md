@@ -4,6 +4,15 @@ Format: Keep a Changelog 1.1.0 · Semantic-ish versioning per phase.
 
 ## [Unreleased] — Phase 4
 
+### Commit 4: per-category breakdown helpers
+- **What:** `shared/metrics.py` gains `per_category_recall(results, k)` → `{category: recall@k}` and `per_category_mrr(results)` → `{category: mrr}`.
+- **Why:** all three Phase 3 retrieval notebooks (`compare_hybrid_vs_vector`, `compare_query_rewriting`, `compare_hyde`) hand-rolled the *same* `by_cat.setdefault(...).append(...)` + `mean` block. Three copies of a metric definition is three chances for them to quietly disagree — and per-category Recall@5 was load-bearing for Decision Ledger rows #4, #6 and #7.
+- **Input shape:** one record per question — `{**question, "ranked_texts": [...]}`. Spreading the dataset row means `category` and `gold_evidence` come along for free, so a notebook builds it in a single line.
+- **`per_category_mrr` is new capability, not just extraction:** Phase 3 only ever broke Recall@5 down by category, which was saturated at 1.00 in every category for every config. Per-category MRR is rank-based and still separates configs that the set-based view cannot — the pairing this phase's metric-variance warning steers you toward.
+- **Out-of-scope guard:** records with empty `gold_evidence` are dropped rather than scored, since `recall_at_k` returns a vacuous 1.0 for them and they would otherwise inflate whichever category they landed in.
+- **Files:** modified `experiments/shared/metrics.py`, `experiments/_template.ipynb` (demonstrates both helpers, re-executed clean in **6.0s**), `backend/tests/unit/test_experiments_shared.py` (+4 tests on a small fixture).
+- **Eval delta:** n/a (experiment framework only; no backend code touched). Phase 3 notebooks are left as-executed artifacts of their runs — the helpers are for Phase 6+ experiments.
+
 ### Commit 3: discriminative-metric warning (ceiling problem)
 - **What:** `log_run` gains an opt-in `primary_metrics=[...]` argument. Once ≥ 2 rows exist for the same experiment **and** dataset version, it computes the max pairwise spread (max − min) per declared metric column and emits a `MetricVarianceWarning` for any that moved **< 0.5pp**: *"metric 'X' shows N.NNpp variance across K configs — likely dataset saturation rather than a genuine tie. Consider MRR / Recall@1 / added_latency as primary."*
 - **Why:** Phase 3 discovered its own acceptance criteria were unsatisfiable only *after* running the experiments. With 7 chunks at k=5 every config returns the same *set*, so Recall@5, per-category Recall@5 and Precision@5 are structurally pinned; rows #4–#7 all carried a "≥ 5pp Recall@5" leg that could never fire. The logger now says so at measurement time instead of at write-up time.

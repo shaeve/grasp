@@ -10,6 +10,7 @@ cannot serve as static ground truth — see datasets/sample_book).
 from __future__ import annotations
 
 import re
+from typing import Any
 
 _WS = re.compile(r"\s+")
 
@@ -65,6 +66,51 @@ def mrr(ranked_texts: list[str], gold_evidence: list[str]) -> float:
         if r is not None
     ]
     return round(1.0 / min(ranks), 4) if ranks else 0.0
+
+
+def _grouped(results: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    """Group per-question results by category, dropping records with no gold.
+
+    Out-of-scope questions carry no `gold_evidence`; `recall_at_k` scores those
+    a vacuous 1.0, so leaving them in would silently inflate whichever category
+    they land in. Callers who pass `dataset.in_scope(...)` are unaffected.
+    """
+    groups: dict[str, list[dict[str, Any]]] = {}
+    for r in results:
+        if not r.get("gold_evidence"):
+            continue
+        groups.setdefault(r["category"], []).append(r)
+    return groups
+
+
+def per_category_recall(results: list[dict[str, Any]], k: int) -> dict[str, float]:
+    """{category: mean Recall@k}. Each result needs category/ranked_texts/gold_evidence.
+
+    Build the input by spreading a dataset question and adding what you retrieved:
+    `results.append({**q, "ranked_texts": [h["text"] for h in hits]})`.
+    """
+    return {
+        cat: round(
+            sum(recall_at_k(r["ranked_texts"], r["gold_evidence"], k) for r in rs)
+            / len(rs),
+            4,
+        )
+        for cat, rs in sorted(_grouped(results).items())
+    }
+
+
+def per_category_mrr(results: list[dict[str, Any]]) -> dict[str, float]:
+    """{category: mean MRR}. Same input shape as `per_category_recall`.
+
+    Rank-based, so it keeps discriminating on datasets where the set-based
+    per-category Recall@k has saturated (see ARCHITECTURE's ceiling note).
+    """
+    return {
+        cat: round(
+            sum(mrr(r["ranked_texts"], r["gold_evidence"]) for r in rs) / len(rs), 4
+        )
+        for cat, rs in sorted(_grouped(results).items())
+    }
 
 
 def percentile(values: list[float], pct: float) -> float:
