@@ -4,6 +4,20 @@ Format: Keep a Changelog 1.1.0 · Semantic-ish versioning per phase.
 
 ## [Unreleased] — Phase 3
 
+### Commit 10: HyDE experiment (Decision Ledger #7 ❌)
+- **What:** `experiments/retrieval/compare_hyde.ipynb` compares baseline / +rewrite / +HyDE / +both on v2 with per-category Recall@5 and p50/p95 latency.
+- **Result:**
+
+  | config | MRR | R@1 | para R@5 | multi R@5 | p50 | p95 |
+  |---|---|---|---|---|---|---|
+  | baseline | 0.9551 | 0.808 | 1.00 | 1.00 | 31ms | 35ms |
+  | +rewrite | 0.9615 | 0.808 | 1.00 | 1.00 | 247ms | 1,247ms |
+  | +HyDE | 0.9712 | 0.846 | 1.00 | 1.00 | 2,588ms | 3,919ms |
+  | +both | 0.9808 | 0.846 | 1.00 | 1.00 | 2,664ms | 4,111ms |
+
+- **Verdict ❌ reject — both legs fail.** Quality leg: +0.0pp on paraphrased *and* multi_hop (both saturated). Latency leg: added p50 **+2,557ms** vs a 300ms budget. HyDE is nonetheless the strongest single transform on the rank-sensitive metrics (**MRR +1.61pp, Recall@1 +3.85pp**) — it simply costs 2.6s/query. `hyde_enabled=False`; module kept with the measured numbers in the code comment.
+- **Files:** added `compare_hyde.ipynb`; modified `experiments/retrieval/results.csv` (4 rows), `backend/app/settings.py`, `ARCHITECTURE.md`.
+
 ### Commit 9: HyDE module + versioned prompt
 - **What:** `backend/retrieval/hyde.py` turns a question into a short hypothetical *answer passage* via one Groq call (`prompts/retrieval/hyde/v1.md`), which is embedded for the **vector branch only**; BM25 keeps the literal/rewritten query and the cross-encoder still scores the original question. Bounded LRU + graceful fallback, same shape as the rewriter. Composable: rewrite runs first, then HyDE on the rewritten query.
 - **Why:** ARCHITECTURE Decision Ledger #7 — question/answer asymmetry in embedding space.

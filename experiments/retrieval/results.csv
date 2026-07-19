@@ -5,3 +5,7 @@ timestamp,git_sha,dataset_version,experiment,strategy,rerank,rewrite,hyde,recall
 2026-07-20T02:50:45,268063b,v2,retrieval,hybrid,True,False,False,1.0,0.8846,1.0,0.2538,1.0,1.0,1.0,1.0,12406.29,17268.59,hybrid_with_rerank
 2026-07-20T03:00:34,485428d,v2,retrieval,hybrid,False,False,False,1.0,0.8077,0.9551,0.2538,1.0,1.0,1.0,1.0,32.08,36.7,baseline_hybrid
 2026-07-20T03:00:48,485428d,v2,retrieval,hybrid,False,True,False,1.0,0.8077,0.9615,0.2538,1.0,1.0,1.0,1.0,299.5,2322.66,hybrid_plus_rewrite
+2026-07-20T03:04:57,eae3ebf,v2,retrieval,hybrid,False,False,False,1.0,0.8077,0.9551,0.2538,1.0,1.0,1.0,1.0,30.74,34.95,hyde_exp_baseline
+2026-07-20T03:05:07,eae3ebf,v2,retrieval,hybrid,False,True,False,1.0,0.8077,0.9615,0.2538,1.0,1.0,1.0,1.0,247.02,1246.63,hyde_exp_plus_rewrite
+2026-07-20T03:06:12,eae3ebf,v2,retrieval,hybrid,False,False,True,1.0,0.8462,0.9712,0.2538,1.0,1.0,1.0,1.0,2587.86,3919.27,hyde_exp_plus_hyde
+2026-07-20T03:07:29,eae3ebf,v2,retrieval,hybrid,False,True,True,1.0,0.8462,0.9808,0.2538,1.0,1.0,1.0,1.0,2664.45,4110.76,hyde_exp_plus_both

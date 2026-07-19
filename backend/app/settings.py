@@ -44,7 +44,9 @@ class Settings(BaseSettings):
     # category Recall@5, +0.64pp MRR, for +267ms p50 / +2286ms p95 (a 9x latency
     # increase for a rounding-error gain). Code kept; off by default.
     query_rewriting_enabled: bool = False
-    # HyDE default set by the Commit 10 experiment.
+    # HyDE: implemented, measured (+0.0pp paraphrased R@5, +0.0pp multi_hop R@5,
+    # +1.61pp MRR, +3.85pp Recall@1, +2557ms p50 / +3884ms p95), did not clear the
+    # (>=5pp category lift, <300ms added p50) threshold. Kept for reference.
     hyde_enabled: bool = False
 
 
