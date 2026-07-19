@@ -40,8 +40,11 @@ class Settings(BaseSettings):
     mmr_enabled: bool = False
     mmr_lambda: float = 0.7
 
-    # Query transforms — defaults set by the Commit 8 / Commit 10 experiments.
+    # Query rewriting measured and REJECTED (Decision Ledger #6): +0.0pp on every
+    # category Recall@5, +0.64pp MRR, for +267ms p50 / +2286ms p95 (a 9x latency
+    # increase for a rounding-error gain). Code kept; off by default.
     query_rewriting_enabled: bool = False
+    # HyDE default set by the Commit 10 experiment.
     hyde_enabled: bool = False
 
 

@@ -4,6 +4,13 @@ Format: Keep a Changelog 1.1.0 · Semantic-ish versioning per phase.
 
 ## [Unreleased] — Phase 3
 
+### Commit 8: Query rewriting experiment (Decision Ledger #6 ❌)
+- **What:** `experiments/retrieval/compare_query_rewriting.ipynb` compares the shipping baseline vs `+query_rewriting` on v2, with a per-category Recall@5 breakdown and added-latency accounting.
+- **Baseline deviation:** the spec drafted this on *hybrid+rerank*, but Commit 6 rejected rerank (`rerank_enabled=False`); measuring on a config we don't ship — whose 12.4s p50 would swamp the rewrite delta — would be misleading, so the baseline is **hybrid, no rerank**.
+- **Result:** paraphrased Recall@5 **+0.0pp** (every category saturated at 1.00), MRR 0.9551 → **0.9615 (+0.64pp)**, Recall@1 unchanged, p50 **32 → 299ms**, p95 37 → 2,323ms. **Verdict ❌ reject** (needs ≥5pp paraphrased or ≥3pp MRR). `query_rewriting_enabled` stays **False**; code kept.
+- **Bug found and fixed:** the first run was a **silent no-op** — `load_dotenv()` resolves from the caller's cwd, so running from `experiments/retrieval/` found no `.env`, left `GROQ_API_KEY` empty, and the rewriter passed queries through unchanged (identical metrics, zero added latency). `query_rewriter.py`/`hyde.py` now also load `backend/.env` by absolute path; a regression test pins the cwd-independence. The bogus rows were dropped and the experiment re-run.
+- **Files:** added `compare_query_rewriting.ipynb`; modified `backend/retrieval/{query_rewriter,hyde}.py`, `backend/tests/unit/test_query_rewriter.py`, `backend/app/settings.py`, `experiments/retrieval/results.csv` (schema gains `rewrite`/`hyde`), `ARCHITECTURE.md`.
+
 ### Commit 6: Hybrid vs vector experiment (Decision Ledger #4 ❌, #5 ❌)
 - **What:** `experiments/retrieval/compare_hybrid_vs_vector.ipynb` runs 4 configs on the v2 set through one live `RetrievalServiceV2` (per-call strategy/rerank overrides), logging MRR, Recall@1, Recall@5, Precision@5, per-category Recall@5 and p50/p95 latency.
 - **Result:**

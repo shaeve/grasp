@@ -21,7 +21,12 @@ from dotenv import load_dotenv
 
 from monitoring.logging import get_logger
 
+# The app runs with cwd=backend, but notebooks/scripts run from elsewhere and a
+# bare load_dotenv() would silently find no .env -> no client -> passthrough.
+# Load the CWD-relative file first, then backend/.env explicitly (load_dotenv
+# never overrides an already-set var, so this order is safe).
 load_dotenv()
+load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 log = get_logger("retrieval.query_rewriter")
 
 GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")

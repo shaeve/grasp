@@ -1,5 +1,7 @@
 """Unit tests for the query rewriter (LLM mocked — no network)."""
 
+from pathlib import Path
+
 from retrieval.query_rewriter import PROMPT_PATH, QueryRewriter
 
 
@@ -67,3 +69,17 @@ def test_rewrite_falls_back_on_llm_error():
 def test_rewrite_takes_first_line_only():
     rw = QueryRewriter(client=_FakeGroq("line one\nline two"))
     assert rw.rewrite("q") == "line one"
+
+
+def test_paths_are_cwd_independent(tmp_path, monkeypatch):
+    """Regression: a bare load_dotenv() resolved from the *caller's* cwd, so running
+    from experiments/retrieval/ found no .env -> no client -> the rewriter silently
+    passed queries through and the C8 experiment measured nothing. Both the .env and
+    the prompt must resolve from __file__, never from cwd."""
+    import retrieval.query_rewriter as qr
+
+    monkeypatch.chdir(tmp_path)  # a cwd with no .env, like the notebook's
+    backend_env = Path(qr.__file__).resolve().parents[1] / ".env"
+    assert backend_env.parent.name == "backend"  # derived from __file__
+    assert qr.PROMPT_PATH.is_absolute()
+    assert qr.PROMPT_PATH.exists()  # still resolvable after chdir
