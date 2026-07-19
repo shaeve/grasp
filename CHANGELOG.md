@@ -4,6 +4,22 @@ Format: Keep a Changelog 1.1.0 · Semantic-ish versioning per phase.
 
 ## [Unreleased] — Phase 3
 
+### Commit 6: Hybrid vs vector experiment (Decision Ledger #4 ❌, #5 ❌)
+- **What:** `experiments/retrieval/compare_hybrid_vs_vector.ipynb` runs 4 configs on the v2 set through one live `RetrievalServiceV2` (per-call strategy/rerank overrides), logging MRR, Recall@1, Recall@5, Precision@5, per-category Recall@5 and p50/p95 latency.
+- **Result:**
+
+  | config | R@5 | R@1 | MRR | P@5 | p50 | p95 |
+  |---|---|---|---|---|---|---|
+  | vector_only | 1.00 | 0.808 | 0.9519 | 0.2538 | 33ms | 284ms |
+  | bm25_only | 1.00 | 0.808 | 0.9500 | 0.2538 | 3ms | 5ms |
+  | hybrid_no_rerank | 1.00 | 0.808 | 0.9551 | 0.2538 | 42ms | 260ms |
+  | hybrid_with_rerank | 1.00 | 0.885 | 1.000 | 0.2538 | 12,406ms | 17,269ms |
+
+- **#4 ❌ not proven:** hybrid vs vector = +0.32pp MRR, +0pp category Recall@5 — far under the 5pp bar. Hybrid **kept as default** (best non-rerank MRR at +9ms) but recorded as unproven.
+- **#5 ❌ rejected:** +0pp Precision@5, +4.49pp MRR (misses 5pp by 0.51pp) for **295× latency**. `rerank_enabled` flipped to **False**; code retained.
+- **Structural finding:** with 7 chunks at k=5 every config returns the same *set*, so **Precision@5 and per-category Recall@5 are degenerate too** — only MRR and Recall@1 discriminate. The "≥5pp P@5" leg of #5 was never satisfiable on this corpus.
+- **Files:** added `experiments/retrieval/compare_hybrid_vs_vector.ipynb`, `results.csv` (4 rows); modified `backend/app/settings.py`, `ARCHITECTURE.md`.
+
 ### Commit 7: query rewriter + versioned prompt
 - **What:** add `backend/retrieval/query_rewriter.py` — one Groq call expanding a question into a retrieval query with domain synonyms, prompt versioned at `prompts/retrieval/query_rewrite/v1.md`, bounded in-memory LRU keyed by query hash, graceful fallback to the original query when the LLM is unavailable or errors. Wired into `RetrievalServiceV2` behind `query_rewriting_enabled` (default **False** until Commit 8 measures it); the rewritten query drives vector + BM25 while the **cross-encoder still scores the original question**.
 - **Why:** ARCHITECTURE Decision Ledger #6 — paraphrased/terminology-mismatched questions embed and lexically match poorly.

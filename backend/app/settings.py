@@ -24,8 +24,14 @@ class Settings(BaseSettings):
     embedding_model: str = "all-MiniLM-L6-v2"
 
     # --- retrieval pipeline (Phase 3 #4-#7) ---
+    # Hybrid retained as the best non-rerank config (MRR 0.9551 vs vector 0.9519
+    # vs bm25 0.9500 at +9ms p50) but it did NOT clear Decision Ledger #4's 5pp
+    # bar on this 7-chunk book — see the ledger for the honest numbers.
     retrieval_strategy: Literal["vector", "bm25", "hybrid"] = "hybrid"
-    rerank_enabled: bool = True
+    # Cross-encoder rerank measured and REJECTED (Decision Ledger #5): +0pp
+    # Precision@5 (degenerate on a 7-chunk corpus), +4.49pp MRR (misses the 5pp
+    # bar) at p50 42ms -> 12,406ms (295x). Code kept; off by default.
+    rerank_enabled: bool = False
     reranker_model: str = "BAAI/bge-reranker-v2-m3"
     rrf_k: int = 60
     fetch_per_branch: int = 20

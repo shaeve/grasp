@@ -1,1 +1,5 @@
 timestamp,git_sha,dataset_version,experiment,strategy,rerank,recall_at_5,recall_at_1,mrr,precision_at_5,cat_factual_r5,cat_paraphrased_r5,cat_multi_hop_r5,cat_distractor_r5,latency_p50_ms,latency_p95_ms,notes
+2026-07-20T02:44:50,268063b,v2,retrieval,vector,False,1.0,0.8077,0.9519,0.2538,1.0,1.0,1.0,1.0,33.17,284.28,vector_only
+2026-07-20T02:44:50,268063b,v2,retrieval,bm25,False,1.0,0.8077,0.95,0.2538,1.0,1.0,1.0,1.0,3.34,5.0,bm25_only
+2026-07-20T02:44:52,268063b,v2,retrieval,hybrid,False,1.0,0.8077,0.9551,0.2538,1.0,1.0,1.0,1.0,42.27,260.24,hybrid_no_rerank
+2026-07-20T02:50:45,268063b,v2,retrieval,hybrid,True,1.0,0.8846,1.0,0.2538,1.0,1.0,1.0,1.0,12406.29,17268.59,hybrid_with_rerank
