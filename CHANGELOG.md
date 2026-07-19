@@ -4,6 +4,13 @@ Format: Keep a Changelog 1.1.0 · Semantic-ish versioning per phase.
 
 ## [Unreleased] — Phase 3
 
+### Commit 7: query rewriter + versioned prompt
+- **What:** add `backend/retrieval/query_rewriter.py` — one Groq call expanding a question into a retrieval query with domain synonyms, prompt versioned at `prompts/retrieval/query_rewrite/v1.md`, bounded in-memory LRU keyed by query hash, graceful fallback to the original query when the LLM is unavailable or errors. Wired into `RetrievalServiceV2` behind `query_rewriting_enabled` (default **False** until Commit 8 measures it); the rewritten query drives vector + BM25 while the **cross-encoder still scores the original question**.
+- **Why:** ARCHITECTURE Decision Ledger #6 — paraphrased/terminology-mismatched questions embed and lexically match poorly.
+- **Files:** added `backend/retrieval/query_rewriter.py`, `prompts/retrieval/query_rewrite/v1.md`, `backend/tests/unit/test_query_rewriter.py`; modified `backend/retrieval/service.py`.
+- **Migration notes:** disabled by default, so `/chat` is unchanged. Disk-backed cache is Phase 5.
+- **Eval delta:** measured in Commit 8.
+
 ### Commit 5: retrieval package + RetrievalServiceV2
 - **What:** add `backend/retrieval/` — `bm25.py` (BM25Okapi + simple lowercase/alphanumeric tokenizer, index pickled into sqlite keyed by `book_id`, cached per process), `vector.py` (Chroma path extracted from the Phase 1 retriever, query prefixes applied), `hybrid.py` (RRF, k=60), `rerank.py` (`bge-reranker-v2-m3` behind the registry pattern), `mmr.py` (off by default), `service.py` (`RetrievalServiceV2`). `IngestionServiceV2` now builds the BM25 blob alongside Chroma so the two indexes can't drift.
 - **Why:** ARCHITECTURE §6.2 + Decision Ledger #4/#5 — vector-only search misses rare terms; RRF + cross-encoder is the highest-impact retrieval upgrade.

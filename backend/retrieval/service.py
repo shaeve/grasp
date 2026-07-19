@@ -60,17 +60,36 @@ class RetrievalServiceV2:
         use_mmr: bool | None = None,
         strategy: str | None = None,
         rerank: bool | None = None,
+        rewrite: bool | None = None,
+        hyde: bool | None = None,
     ) -> list[dict[str, Any]]:
         """Run the configured pipeline and return legacy-shaped chunk dicts.
 
-        `strategy` / `rerank` / `use_mmr` override settings per call — used by the
-        experiment notebooks to compare configs against one live service.
+        `strategy` / `rerank` / `use_mmr` / `rewrite` override settings per call —
+        used by the experiment notebooks to compare configs on one live service.
         """
         s = self.settings
         final_k = k or s.final_k
         strategy = strategy or s.retrieval_strategy
         do_rerank = s.rerank_enabled if rerank is None else rerank
         do_mmr = s.mmr_enabled if use_mmr is None else use_mmr
+        do_rewrite = s.query_rewriting_enabled if rewrite is None else rewrite
+        do_hyde = s.hyde_enabled if hyde is None else hyde
+
+        # Query transforms, applied in order: rewrite -> HyDE.
+        #   search_query -> BM25 (lexical; a hypothetical passage is noise here)
+        #   embed_query  -> vector branch
+        #   original     -> cross-encoder (score against what the user asked)
+        search_query = query
+        if do_rewrite:
+            from retrieval.query_rewriter import get_query_rewriter
+
+            search_query = get_query_rewriter().rewrite(query)
+        embed_query = search_query
+        if do_hyde:
+            from retrieval.hyde import get_hyde
+
+            embed_query = get_hyde().hypothesize(search_query)
 
         collection = resolve_collection(self.client, book_id)
         if collection is None:
@@ -81,12 +100,12 @@ class RetrievalServiceV2:
         bm25_hits: list[Hit] = []
         if strategy in ("vector", "hybrid"):
             vector_hits = self.vector.search(
-                collection, query, s.fetch_per_branch, where
+                collection, embed_query, s.fetch_per_branch, where
             )
         if strategy in ("bm25", "hybrid"):
             index = self.bm25_store.get(book_id)
             if index is not None:
-                bm25_hits = index.search(query, s.fetch_per_branch)
+                bm25_hits = index.search(search_query, s.fetch_per_branch)
                 if chapter is not None:
                     bm25_hits = [
                         h for h in bm25_hits
