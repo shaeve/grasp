@@ -1,1 +1,1 @@
-timestamp,git_sha,dataset_version,experiment,method,metric,value,notes
+timestamp,git_sha,dataset_version,experiment,method,metric,value,config_json,notes

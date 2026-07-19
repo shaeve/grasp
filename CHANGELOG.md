@@ -2,7 +2,27 @@
 All notable changes to AskTheBook. Newest first.
 Format: Keep a Changelog 1.1.0 · Semantic-ish versioning per phase.
 
-## [Unreleased]
+## [Unreleased] — Phase 4
+
+### Commit 1: experiments/ framework audit + drift fixes
+- **What:** audited what Phase 3 Commit 2 actually shipped against the promises in ARCHITECTURE §7.1 (Phase 4 row) and `experiments/README.md`.
+
+  | Framework promise | Status | Notes |
+  |---|---|---|
+  | `shared/dataset.py` | ✅ shipped | `load_dataset` / `dataset_version` / `in_scope`; all 4 notebooks pass `expected_version='v2'` |
+  | `shared/metrics.py` | ✅ shipped | `recall_at_k` / `precision_at_k` / `mrr` / `hit_at_k` / `percentile`, content-based relevance |
+  | `shared/run_logger.py` | ✅ shipped | `log_run` + `git_sha`, aligns rows to the committed header |
+  | `shared/plot.py` | ✅ shipped | `bar_chart` / `line_chart` |
+  | `dataset_version` enforcement | ⚠️ **drift — fixed here** | `load_dataset` asserted correctly, but `log_run` hardcoded `dataset_version="v2"`; a `VERSION` bump would have silently stamped new rows `v2`. Now reads `dataset.dataset_version()` |
+  | `config_json` column | ❌ **missing — fixed here** | promised in §7.1, never implemented. `log_run` now emits it; column added to all 3 `results.csv` |
+  | `notes` column | ✅ shipped | last column in every CSV |
+  | `_template.ipynb` executes | ✅ verified | `nbconvert --execute` clean in **7.3s** |
+  | per-experiment `results.csv` | ✅ shipped | `embedding` / `retrieval` / `topic_modeling` (last is header-only pending Phase 6) |
+
+- **`config_json` backfill:** 12 historical rows (2 embedding, 10 retrieval) gained the column by **re-serializing their own existing flattened config columns** — no measured value changed and no data was invented. This mirrors how Commit 8 of Phase 3 already extended the retrieval header with `rewrite`/`hyde`. The flattened columns remain the readable schema; `config_json` is the lossless copy that survives a later experiment adding a knob the header has no column for.
+- **README drift:** the `compare_query_rewriting.ipynb` row claimed a `hybrid+rerank` baseline, but Phase 3 Commit 8 deliberately measured on `hybrid, no rerank` (rerank had just been rejected); corrected, and both transform rows now list the metrics actually logged.
+- **Files:** modified `experiments/shared/run_logger.py`, `experiments/README.md`, `experiments/{embedding,retrieval,topic_modeling}/results.csv`, `backend/tests/unit/test_experiments_shared.py`.
+- **Eval delta:** n/a (framework + docs only; no backend code touched).
 
 ## [Phase 3] — 2026-07-20
 

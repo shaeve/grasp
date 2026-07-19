@@ -1,5 +1,7 @@
 """Unit tests for the experiments/shared helpers (metrics, dataset, run_logger)."""
 
+import json
+
 from shared import dataset, metrics, run_logger
 
 
@@ -39,3 +41,21 @@ def test_log_run_appends_aligned_row(tmp_path):
     assert len(lines) == 2
     assert "minilm" in lines[1]
     assert "0.7" in lines[1]
+
+
+def test_log_run_stamps_live_dataset_version(tmp_path):
+    """dataset_version comes from the VERSION file, not a hardcoded literal."""
+    row = run_logger.log_run(
+        "embedding", {"model": "minilm"}, {"recall_at_5": 0.7},
+        "baseline", tmp_path / "results.csv",
+    )
+    assert row["dataset_version"] == dataset.dataset_version()
+
+
+def test_log_run_emits_lossless_config_json(tmp_path):
+    """config_json round-trips the config even for keys with no CSV column."""
+    config = {"strategy": "hybrid", "rerank": False, "unlisted_knob": 7}
+    row = run_logger.log_run(
+        "retrieval", config, {"mrr": 0.9}, "n", tmp_path / "results.csv",
+    )
+    assert json.loads(row["config_json"]) == config

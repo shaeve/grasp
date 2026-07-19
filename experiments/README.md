@@ -11,15 +11,15 @@ frozen dataset, and appends one row per config to its experiment's
 |---|---|---|---|---|
 | `embedding/compare_minilm_vs_bge.ipynb` | MiniLM vs BGE-large-en-v1.5 | `backend.embedding.registry`, `backend.retrieval`, `shared.*` | Recall@5, Recall@10, MRR, embed_latency_ms, chunks/sec, vector_dim | #3 |
 | `retrieval/compare_hybrid_vs_vector.ipynb` | vector / bm25 / hybrid / hybrid+rerank | `backend.retrieval.*`, `shared.*` | Recall@5, Recall@10, MRR, Precision@5, latency p50/p95 | #4, #5 |
-| `retrieval/compare_query_rewriting.ipynb` | hybrid+rerank ± query rewriting | `backend.retrieval.*`, `backend.retrieval.query_rewriter`, `shared.*` | Recall@5 + per-category breakdown | #6 |
-| `retrieval/compare_hyde.ipynb` | baseline / +rewrite / +HyDE / +both | `backend.retrieval.*`, `backend.retrieval.hyde`, `shared.*` | Recall@5 + added latency | #7 |
+| `retrieval/compare_query_rewriting.ipynb` | hybrid (no rerank) ± query rewriting | `backend.retrieval.*`, `backend.retrieval.query_rewriter`, `shared.*` | MRR, Recall@1/@5, Precision@5, per-category Recall@5, latency p50/p95 | #6 |
+| `retrieval/compare_hyde.ipynb` | baseline / +rewrite / +HyDE / +both | `backend.retrieval.*`, `backend.retrieval.hyde`, `shared.*` | MRR, Recall@1/@5, Precision@5, per-category Recall@5, latency p50/p95 | #7 |
 | `topic_modeling/*` | (Phase 6) | — | — | #12 |
 
 ## Shared helpers (`shared/`)
 
 - `dataset.py` — `load_dataset(expected_version=...)`, `dataset_version()`, `in_scope()`.
 - `metrics.py` — `recall_at_k`, `precision_at_k`, `mrr`, `hit_at_k`, `percentile` (content-based relevance via gold evidence phrases).
-- `run_logger.py` — `log_run(experiment, config, metrics, notes, results_csv)` stamps timestamp, git_sha, dataset_version.
+- `run_logger.py` — `log_run(experiment, config, metrics, notes, results_csv)` stamps timestamp, git_sha, `dataset_version` (read from the live `VERSION` file, never a literal) and `config_json`.
 - `plot.py` — `bar_chart`, `line_chart`.
 
 ## How to add a new experiment
@@ -36,4 +36,6 @@ All experiments run against **dataset `v2`** — `backend/tests/eval/datasets/sa
 
 ## Per-experiment CSV schema
 
-Every `results.csv` starts with `timestamp, git_sha, dataset_version, experiment`, then experiment-specific columns, and ends with `notes`. Rows are appended by `run_logger.log_run`; the committed header defines the columns.
+Every `results.csv` starts with `timestamp, git_sha, dataset_version, experiment`, then experiment-specific columns, and ends with `config_json, notes`. Rows are appended by `run_logger.log_run`; the committed header defines the columns.
+
+The flattened config columns (`strategy`, `rerank`, `model`, …) are the readable schema and stay per-experiment. `config_json` is the lossless copy of the same `config` dict, so a row is still fully interpretable when a later experiment introduces a knob the committed header has no column for.
