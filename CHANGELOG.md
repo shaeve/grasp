@@ -4,6 +4,14 @@ Format: Keep a Changelog 1.1.0 · Semantic-ish versioning per phase.
 
 ## [Unreleased] — Phase 3
 
+### Commit 9: HyDE module + versioned prompt
+- **What:** `backend/retrieval/hyde.py` turns a question into a short hypothetical *answer passage* via one Groq call (`prompts/retrieval/hyde/v1.md`), which is embedded for the **vector branch only**; BM25 keeps the literal/rewritten query and the cross-encoder still scores the original question. Bounded LRU + graceful fallback, same shape as the rewriter. Composable: rewrite runs first, then HyDE on the rewritten query.
+- **Why:** ARCHITECTURE Decision Ledger #7 — question/answer asymmetry in embedding space.
+- **Files:** added `prompts/retrieval/hyde/v1.md`, `backend/tests/unit/test_hyde.py`.
+- **Ordering note:** `hyde.py` itself landed a commit early (it carried the shared `load_dotenv` fix in Commit 8) and the `RetrievalServiceV2` wiring landed in Commit 7; both are inert while `hyde_enabled=False`, and the lazy import means neither affects boot.
+- **Migration notes:** disabled by default — `/chat` unchanged. Default set by Commit 10.
+- **Eval delta:** measured in Commit 10.
+
 ### Commit 8: Query rewriting experiment (Decision Ledger #6 ❌)
 - **What:** `experiments/retrieval/compare_query_rewriting.ipynb` compares the shipping baseline vs `+query_rewriting` on v2, with a per-category Recall@5 breakdown and added-latency accounting.
 - **Baseline deviation:** the spec drafted this on *hybrid+rerank*, but Commit 6 rejected rerank (`rerank_enabled=False`); measuring on a config we don't ship — whose 12.4s p50 would swamp the rewrite delta — would be misleading, so the baseline is **hybrid, no rerank**.
