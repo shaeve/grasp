@@ -4,6 +4,13 @@ Format: Keep a Changelog 1.1.0 · Semantic-ish versioning per phase.
 
 ## [Unreleased] — Phase 3
 
+### Commit 5: retrieval package + RetrievalServiceV2
+- **What:** add `backend/retrieval/` — `bm25.py` (BM25Okapi + simple lowercase/alphanumeric tokenizer, index pickled into sqlite keyed by `book_id`, cached per process), `vector.py` (Chroma path extracted from the Phase 1 retriever, query prefixes applied), `hybrid.py` (RRF, k=60), `rerank.py` (`bge-reranker-v2-m3` behind the registry pattern), `mmr.py` (off by default), `service.py` (`RetrievalServiceV2`). `IngestionServiceV2` now builds the BM25 blob alongside Chroma so the two indexes can't drift.
+- **Why:** ARCHITECTURE §6.2 + Decision Ledger #4/#5 — vector-only search misses rare terms; RRF + cross-encoder is the highest-impact retrieval upgrade.
+- **Files:** added `backend/retrieval/{__init__,base,bm25,vector,hybrid,rerank,mmr,service}.py`, `backend/tests/unit/test_retrieval.py`; modified `backend/main.py`, `backend/ingestion/service.py`, `backend/app/settings.py`, `pyproject.toml`, `uv.lock`, `experiments/retrieval/results.csv` (header now carries `recall_at_1` + per-category columns for the ceiling-adjusted metrics).
+- **Migration notes:** new dep `rank-bm25`. Settings gain `retrieval_strategy=hybrid`, `rerank_enabled=True`, `rrf_k=60`, `fetch_per_branch=20`, `rerank_pool=30`, `final_k=5`, `mmr_enabled=False`, `mmr_lambda=0.7`. Reranker is loaded **eagerly at boot** (measured **4.0s**, logged as `reranker.loaded`) so no user request eats the cold start. Books ingested before this commit have no BM25 blob and degrade gracefully to vector-only ranking until re-ingested. No `/chat` or `/quiz/*` response fields changed.
+- **Eval delta:** measured in Commit 6.
+
 ### Commit 4: BGE vs MiniLM experiment (Decision Ledger #3 ❌)
 - **What:** `experiments/embedding/compare_minilm_vs_bge.ipynb` re-embeds the book with each model (query prefixes auto-applied), ranks by cosine, and logs Recall@5/10, MRR, embed latency, chunks/sec, vector_dim to `embedding/results.csv`.
 - **Why:** ARCHITECTURE Phase 3 #3 — measure whether BGE-large beats MiniLM before adopting a 3× larger model.

@@ -1,0 +1,139 @@
+"""RetrievalServiceV2 — the Phase 3 retrieval pipeline (ARCHITECTURE.md §6.2).
+
+    query
+      ├──▶ vector top-`fetch_per_branch`  (Chroma, optional chapter filter)
+      └──▶ BM25   top-`fetch_per_branch`  (rank_bm25 over the same chunks)
+                    │
+                    ▼   RRF fusion (k=`rrf_k`) -> top-`rerank_pool` unique
+                    ▼   cross-encoder rerank   -> top-`final_k`
+                    ▼   optional MMR diversification (off by default)
+
+It exposes the SAME methods as the Phase 1 `Retriever` (`query`,
+`get_chapter_chunks`, `sample_chunks`) returning the same chunk dict shape, so
+`/chat` and `/quiz/*` call sites are unchanged.
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import Any
+
+import chromadb
+from chromadb.config import Settings as ChromaSettings
+
+from app.settings import Settings, get_settings
+from monitoring.logging import get_logger
+from retrieval.base import Hit
+from retrieval.bm25 import BM25Store
+from retrieval.hybrid import fuse
+from retrieval.mmr import mmr_diversify
+from retrieval.rerank import CrossEncoderReranker
+from retrieval.vector import VectorSearch, resolve_collection
+
+log = get_logger("retrieval")
+
+CHROMA_DIR = Path(os.getenv("CHROMA_PERSIST_DIR", "./chroma_data"))
+
+
+class RetrievalServiceV2:
+    def __init__(self, settings: Settings | None = None) -> None:
+        self.settings = settings or get_settings()
+        self.client = chromadb.PersistentClient(
+            path=str(CHROMA_DIR),
+            settings=ChromaSettings(anonymized_telemetry=False),
+        )
+        self.vector = VectorSearch(self.settings.embedding_model)
+        self.bm25_store = BM25Store()
+        self.reranker = CrossEncoderReranker(self.settings.reranker_model)
+        if self.settings.rerank_enabled:
+            # Pay the ~2.3 GB cold start at boot, not on the first user request.
+            self.reranker.load()
+
+    # ---- retrieval ---------------------------------------------------------
+    def query(
+        self,
+        book_id: str,
+        query: str,
+        k: int | None = None,
+        chapter: int | None = None,
+        use_mmr: bool | None = None,
+        strategy: str | None = None,
+        rerank: bool | None = None,
+    ) -> list[dict[str, Any]]:
+        """Run the configured pipeline and return legacy-shaped chunk dicts.
+
+        `strategy` / `rerank` / `use_mmr` override settings per call — used by the
+        experiment notebooks to compare configs against one live service.
+        """
+        s = self.settings
+        final_k = k or s.final_k
+        strategy = strategy or s.retrieval_strategy
+        do_rerank = s.rerank_enabled if rerank is None else rerank
+        do_mmr = s.mmr_enabled if use_mmr is None else use_mmr
+
+        collection = resolve_collection(self.client, book_id)
+        if collection is None:
+            return []
+        where = {"chapter_number": {"$eq": int(chapter)}} if chapter else None
+
+        vector_hits: list[Hit] = []
+        bm25_hits: list[Hit] = []
+        if strategy in ("vector", "hybrid"):
+            vector_hits = self.vector.search(
+                collection, query, s.fetch_per_branch, where
+            )
+        if strategy in ("bm25", "hybrid"):
+            index = self.bm25_store.get(book_id)
+            if index is not None:
+                bm25_hits = index.search(query, s.fetch_per_branch)
+                if chapter is not None:
+                    bm25_hits = [
+                        h for h in bm25_hits
+                        if int(h.metadata.get("chapter_number", -1)) == int(chapter)
+                    ]
+
+        if strategy == "hybrid":
+            candidates = fuse(vector_hits, bm25_hits, s.rrf_k, s.rerank_pool)
+        elif strategy == "bm25":
+            candidates = bm25_hits[: s.rerank_pool]
+        else:
+            candidates = vector_hits[: s.rerank_pool]
+
+        if do_rerank and candidates:
+            results = self.reranker.rerank(query, candidates, final_k)
+        else:
+            results = candidates[:final_k]
+
+        if do_mmr and len(results) > 1:
+            results = mmr_diversify(
+                query, results, s.embedding_model, final_k, s.mmr_lambda
+            )
+        return [h.as_chunk() for h in results]
+
+    # ---- passthroughs used by /quiz and /suggest-questions -----------------
+    def get_chapter_chunks(self, book_id: str, chapter: int) -> list[dict[str, Any]]:
+        collection = resolve_collection(self.client, book_id)
+        if collection is None:
+            return []
+        res = collection.get(
+            where={"chapter_number": {"$eq": int(chapter)}},
+            include=["documents", "metadatas"],
+        )
+        return self._as_chunks(res)
+
+    def sample_chunks(self, book_id: str, n: int = 5) -> list[dict[str, Any]]:
+        collection = resolve_collection(self.client, book_id)
+        if collection is None:
+            return []
+        return self._as_chunks(collection.get(limit=n, include=["documents", "metadatas"]))
+
+    @staticmethod
+    def _as_chunks(res: dict[str, Any]) -> list[dict[str, Any]]:
+        docs = res.get("documents") or []
+        metas = res.get("metadatas") or []
+        ids = res.get("ids") or []
+        return [
+            {"id": ids[i], "text": docs[i], "metadata": metas[i], "score": 0.0}
+            for i in range(len(docs))
+        ]

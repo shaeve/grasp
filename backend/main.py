@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from dotenv import load_dotenv
 
 from ingestion.service import IngestionServiceV2
-from retriever import Retriever
+from retrieval.service import RetrievalServiceV2
 from professor import ProfessorService
 from quiz_engine import QuizEngine
 from evaluator import QuestionEvaluator
@@ -36,7 +36,9 @@ app.add_middleware(
 )
 
 ingestion = IngestionServiceV2()
-retriever = Retriever()
+# Phase 3: hybrid (vector + BM25 + RRF) with cross-encoder rerank, behind the
+# same interface the Phase 1 Retriever exposed — /chat and /quiz/* are unchanged.
+retriever = RetrievalServiceV2()
 professor = ProfessorService()
 quiz_engine = QuizEngine()
 evaluator = QuestionEvaluator()

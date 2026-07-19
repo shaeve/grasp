@@ -28,6 +28,7 @@ from ingestion.parsers.base import DocTree, walk
 from ingestion.parsers.fallback import PyMuPDFParser
 from ingestion.parsers.txt import TxtParser
 from monitoring.logging import get_logger
+from retrieval.bm25 import BM25Index, BM25Store
 
 log = get_logger("ingestion")
 
@@ -39,6 +40,7 @@ class IngestionServiceV2:
         # Reuse the legacy service for storage primitives + as the fallback path.
         self.legacy = IngestionService()
         self.settings = settings or get_settings()
+        self.bm25_store = BM25Store()
 
     def _select_chunker(self) -> tuple[Chunker, ChunkConfig]:
         s = self.settings
@@ -147,6 +149,17 @@ class IngestionServiceV2:
                 documents=texts,
                 metadatas=metas,
             )
+
+        # Lexical index over the SAME chunks, rebuilt whenever Chroma is rebuilt
+        # so the BM25 blob can never drift from the vector index (Phase 3 #4).
+        self.bm25_store.put(
+            book_id,
+            BM25Index(
+                chunk_ids=[f"chunk_{m['chunk_index']}" for m in metadatas],
+                texts=[c.text for c in chunks],
+                metadatas=metadatas,
+            ),
+        )
 
         meta = {
             "book_id": book_id,
