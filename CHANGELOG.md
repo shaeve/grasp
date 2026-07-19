@@ -2,7 +2,24 @@
 All notable changes to AskTheBook. Newest first.
 Format: Keep a Changelog 1.1.0 · Semantic-ish versioning per phase.
 
-## [Unreleased] — Phase 3
+## [Unreleased]
+
+## [Phase 3] — 2026-07-20
+
+### Commit 11: §1 rewrite + consolidated Phase 3 verdicts
+- **What:** rewrite ARCHITECTURE §1.1/§1.3 to describe the shipped retrieval pipeline (transforms → vector + BM25 → RRF → optional rerank → optional MMR) with the shipping defaults and why each heavier stage is off; Decision Ledger rows #3–#7 now carry actual numbers.
+- **Consolidated verdicts:**
+
+  | Row | Feature | Primary metric | Result | Verdict |
+  |---|---|---|---|---|
+  | #3 | BGE-large | Recall@5 vs MiniLM | +0.0pp R@5, +4.8pp MRR, 2.6× cost | ❌ |
+  | #4 | Hybrid | MRR / category R@5 | +0.32pp MRR, +0.0pp category | ❌ |
+  | #5 | Rerank | Precision@5 / MRR | +0.0pp P@5, +4.49pp MRR, 295× latency | ❌ |
+  | #6 | Q-rewrite | paraphrased R@5 / MRR | +0.0pp paraphrased, +0.64pp MRR, +267ms | ❌ |
+  | #7 | HyDE | category lift + p50 | +0.0pp both cats, +1.61pp MRR, +2,557ms | ❌ |
+
+- **Honest conclusion:** on a 7-chunk single book, top-5 always contains gold, so Recall@5, per-category Recall@5 **and** Precision@5 are structurally pinned — several acceptance legs were unsatisfiable by construction. The rank-sensitive metrics did move (MRR +0.32 → +4.49pp; HyDE alone moved Recall@1 +3.85pp), just never by 5pp, while the LLM/rerank stages cost 8–295×. The app therefore ships the cheapest configuration that is not worse: **hybrid, no rerank, no rewrite, no HyDE (p50 ≈ 31ms)**. All five rejected components remain implemented and measured behind flags.
+- **Files:** modified `ARCHITECTURE.md`, `CHANGELOG.md`.
 
 ### Commit 10: HyDE experiment (Decision Ledger #7 ❌)
 - **What:** `experiments/retrieval/compare_hyde.ipynb` compares baseline / +rewrite / +HyDE / +both on v2 with per-category Recall@5 and p50/p95 latency.

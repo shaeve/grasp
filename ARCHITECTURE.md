@@ -81,7 +81,7 @@ The `target × overlap` axes were **non-discriminative on this book**: every sec
 
 ### 1.1 Real entrypoints
 
-- **Backend:** `backend/main.py` boots FastAPI on `:8000`, instantiates `IngestionService`, `Retriever`, `ProfessorService`, `QuizEngine`, `QuestionEvaluator` as **module-level singletons**, and exposes 6 routes:
+- **Backend:** `backend/main.py` boots FastAPI on `:8000`, instantiates `IngestionServiceV2` (Phase 1), `RetrievalServiceV2` (Phase 3), `ProfessorService`, `QuizEngine`, `QuestionEvaluator` as **module-level singletons**, and exposes 6 routes:
   - `POST /upload` — receives file, persists to `UPLOAD_DIR`, calls `ingestion.ingest(...)`.
   - `GET /books`, `GET /book/{book_id}`.
   - `POST /chat` — runs retrieval → professor answer, stores history in **process-local `SESSIONS` dict**.
@@ -105,13 +105,22 @@ The `target × overlap` axes were **non-discriminative on this book**: every sec
 8. **Storage:** one Chroma collection per book named `book_<slug>_<book_id>` (`hnsw:space=cosine`); collection is **deleted and recreated** on every re-ingest.
 9. **Persistence of book index:** `books.json` next to Chroma, written via `_save_meta`.
 
-### 1.3 Real retrieval pipeline (`backend/retriever.py`)
+### 1.3 Real retrieval pipeline (`backend/retrieval/`, Phase 3)
 
-- One `SentenceTransformer` re-loaded here (second copy in memory besides the ingester's).
-- `query(book_id, query, k=6, chapter=None, use_mmr=True, mmr_lambda=0.7)`:
-  - Fetches `k * 3` candidates from Chroma with optional `chapter_number` filter.
-  - Applies **MMR re-ranking** in-process using returned candidate embeddings (so this is *already* better than the README implies — but it is *not* hybrid search, *not* cross-encoder reranking).
-- `get_chapter_chunks` and `sample_chunks` use `collection.get(...)`.
+`main.py` holds a single `RetrievalServiceV2`. It replaced the Phase 1 `Retriever` singleton while keeping the same `query` / `get_chapter_chunks` / `sample_chunks` surface and chunk dict shape, so `/chat` and `/quiz/*` were untouched.
+
+`query(book_id, query, k=5, chapter=None, ...)` runs:
+
+1. **Query transforms** — both OFF by default after Phase 3 measurement. `query_rewriting_enabled` spends one Groq call expanding the query with domain synonyms; `hyde_enabled` spends one Groq call writing a hypothetical answer passage which is embedded **for the vector branch only**. BM25 always receives the literal (or rewritten) query, and the cross-encoder always scores the **original** question.
+2. **Vector branch** — Chroma cosine, top-`fetch_per_branch` (20), optional `chapter_number` filter. The query is embedded through `embedding.registry.encode_query`, so model instruction prefixes (BGE/E5) are applied automatically; MiniLM gets none.
+3. **BM25 branch** — `rank_bm25` BM25Okapi over the *same* chunks, with a lowercase/alphanumeric tokenizer (deliberately not the LLM tokenizer). The index is built at ingest by `IngestionServiceV2`, pickled into sqlite keyed by `book_id`, and cached in-process; a re-ingest rebuilds it alongside Chroma so the two indexes cannot drift.
+4. **RRF fusion** — reciprocal rank fusion (`rrf_k=60`) over the two rankings → top-`rerank_pool` (30) unique. Rank-based, so cosine and BM25 scales never need normalising.
+5. **Cross-encoder rerank** (`BAAI/bge-reranker-v2-m3`) → top-`final_k` (5). **OFF by default**: measured at 295× latency (p50 42ms → 12.4s) for +4.49pp MRR, which missed its 5pp bar. Loaded eagerly at boot when enabled so no request pays the 2.3 GB cold start.
+6. **Optional MMR** diversification after rerank — off by default, kept for a future sub-experiment.
+
+**Shipping defaults after Phase 3:** `retrieval_strategy="hybrid"`, `rerank_enabled=False`, `query_rewriting_enabled=False`, `hyde_enabled=False` — i.e. vector + BM25 + RRF only, **p50 ≈ 31 ms**. Every heavier stage is implemented, measured, and disabled on the numbers; see Decision Ledger #4–#7 and the ceiling note.
+
+`get_chapter_chunks` and `sample_chunks` still read straight from the Chroma collection. The Phase 1 `backend/retriever.py` remains importable but is no longer wired into the app.
 
 ### 1.4 Real generation (`backend/professor.py`)
 
