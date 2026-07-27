@@ -1,11 +1,13 @@
 """FastAPI app wiring ingest, retriever, professor, quiz_engine, evaluator."""
 import os
+import time
 import uuid
 from pathlib import Path
 from typing import Optional
 
 from fastapi import FastAPI, UploadFile, File, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from dotenv import load_dotenv
 
@@ -17,6 +19,7 @@ from evaluator import QuestionEvaluator
 from stores.sqlite_store import SQLiteStore
 from monitoring.logging import RequestIdMiddleware, configure_logging, get_logger
 from app.settings import get_settings
+from generation import streaming
 from generation.citation_check import check_citations
 from generation.confidence import build_refusal, confidence_from_chunks
 
@@ -185,6 +188,85 @@ def chat(req: ChatRequest):
         "confidence": confidence,
         "refused": False,
     }
+
+
+@app.post("/chat/stream")
+def chat_stream(req: ChatRequest):
+    """Streaming twin of /chat (SSE). Reuses the same retrieval + confidence gate
+    + citation path; token frames then a final frame with citations/confidence.
+
+    Citation enforcement is warn-only here (a streamed token cannot be
+    retracted), so the final frame carries `citation_warning` without rewriting.
+    """
+    t0 = time.perf_counter()
+    book = ingestion.get_book(req.book_id)
+    if not book:
+        raise HTTPException(404, "Book not found")
+    chunks = retriever.query(
+        book_id=req.book_id,
+        query=req.message,
+        k=6,
+        chapter=req.chapter,
+    )
+    session_id = req.session_id or uuid.uuid4().hex[:12]
+    confidence, refusal = _confidence_gate(chunks)
+
+    history: list = []
+    user_turn = ""
+    system_prompt = ""
+    messages: list = []
+    citations: list = []
+    if refusal is None:
+        history = store.get_session(session_id)
+        system_prompt, messages, user_turn = professor.assemble_context(
+            book["book_summary"], chunks, req.message, history
+        )
+        citations = professor.build_citations(chunks)
+
+    def event_stream():
+        if refusal is not None:
+            log.info("chat_stream.refused", session_id=session_id, confidence=confidence)
+            yield streaming.refusal_frame({**refusal, "session_id": session_id})
+            return
+
+        captured: dict = {}
+        logged_ttft = False
+
+        def timed_tokens():
+            nonlocal logged_ttft
+            for tok in professor.stream_tokens(system_prompt, messages):
+                if not logged_ttft:
+                    log.info(
+                        "chat_stream.ttft",
+                        session_id=session_id,
+                        ttft_ms=round((time.perf_counter() - t0) * 1000, 1),
+                    )
+                    logged_ttft = True
+                yield tok
+
+        def checker(full: str):
+            captured["answer"] = full
+            return _enforce_citations(full, chunks)[1]  # warn-only for streaming
+
+        yield from streaming.stream_frames(
+            timed_tokens(),
+            citations=citations,
+            confidence=confidence,
+            citation_checker=checker,
+        )
+
+        full_answer = captured.get("answer", "")
+        new_history = list(history) + [
+            {"role": "user", "content": user_turn},
+            {"role": "assistant", "content": full_answer},
+        ]
+        store.put_session(session_id, new_history)
+
+    return StreamingResponse(
+        event_stream(),
+        media_type="text/event-stream",
+        headers={"X-Session-Id": session_id, "Cache-Control": "no-cache"},
+    )
 
 
 @app.post("/quiz/generate")

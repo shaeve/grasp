@@ -102,20 +102,43 @@ class ProfessorService:
         except Exception:
             return ""
 
-    def answer(
+    @staticmethod
+    def build_citations(chunks: List[Dict]) -> List[Dict]:
+        """Deduped (chapter, page) citations from the retrieved chunks.
+
+        Pure and shared by the blocking `answer` and the streaming path so both
+        emit identical citations.
+        """
+        seen = set()
+        citations: List[Dict] = []
+        for c in chunks:
+            m = c.get("metadata", {})
+            key = (m.get("chapter_number"), m.get("page_number"))
+            if key in seen:
+                continue
+            seen.add(key)
+            citations.append(
+                {
+                    "chapter": m.get("chapter_number"),
+                    "title": m.get("chapter_title", ""),
+                    "page": m.get("page_number"),
+                }
+            )
+        return citations
+
+    def assemble_context(
         self,
         book_summary: Dict,
         chunks: List[Dict],
         question: str,
         history: List[Dict],
-    ) -> Tuple[str, List[Dict], List[Dict]]:
-        if not self.client:
-            return (
-                "[Groq API key not configured. Set GROQ_API_KEY in backend/.env]",
-                [],
-                history,
-            )
+    ) -> Tuple[str, List[Dict], str]:
+        """Build (system_prompt, messages, user_turn) for one turn.
 
+        Shared by `answer` and `stream_tokens` so the blocking and streaming
+        paths send the model exactly the same thing (same history handling, same
+        context trimming, same user-turn format used when storing history).
+        """
         # Sliding-window history with summarization of oldest
         working = list(history)
         if len(working) > MAX_HISTORY_TURNS * 2:
@@ -142,41 +165,70 @@ class ProfessorService:
         user_turn = (
             f"RETRIEVED CONTEXT:\n{formatted_chunks}\n\nSTUDENT QUESTION: {question}"
         )
+        system_prompt = self._build_system_prompt(book_summary)
         messages = working + [{"role": "user", "content": user_turn}]
+        return system_prompt, messages, user_turn
+
+    def answer(
+        self,
+        book_summary: Dict,
+        chunks: List[Dict],
+        question: str,
+        history: List[Dict],
+    ) -> Tuple[str, List[Dict], List[Dict]]:
+        if not self.client:
+            return (
+                "[Groq API key not configured. Set GROQ_API_KEY in backend/.env]",
+                [],
+                history,
+            )
+
+        system_prompt, messages, user_turn = self.assemble_context(
+            book_summary, chunks, question, history
+        )
 
         try:
             msg = self.client.chat.completions.create(
                 model=GROQ_MODEL,
                 max_tokens=1500,
                 temperature=0.3,
-                messages=[{"role": "system", "content": self._build_system_prompt(book_summary)}] + messages,
+                messages=[{"role": "system", "content": system_prompt}] + messages,
             )
             answer_text = msg.choices[0].message.content
         except Exception as e:
             return (f"[Error calling Claude: {e}]", [], history)
 
-        # Build deduped citations from retrieved chunks
-        seen = set()
-        citations = []
-        for c in chunks:
-            m = c.get("metadata", {})
-            key = (m.get("chapter_number"), m.get("page_number"))
-            if key in seen:
-                continue
-            seen.add(key)
-            citations.append(
-                {
-                    "chapter": m.get("chapter_number"),
-                    "title": m.get("chapter_title", ""),
-                    "page": m.get("page_number"),
-                }
-            )
-
+        citations = self.build_citations(chunks)
         new_history = list(history) + [
             {"role": "user", "content": user_turn},
             {"role": "assistant", "content": answer_text},
         ]
         return answer_text, citations, new_history
+
+    def stream_tokens(self, system_prompt: str, messages: List[Dict]):
+        """Yield answer text token-by-token from Groq's streaming API.
+
+        Mirrors `answer`'s model call with `stream=True`. On no client or an API
+        error it yields a single bracketed error string, so the caller always
+        gets a terminating generator (never a raised exception mid-stream).
+        """
+        if not self.client:
+            yield "[Groq API key not configured. Set GROQ_API_KEY in backend/.env]"
+            return
+        try:
+            stream = self.client.chat.completions.create(
+                model=GROQ_MODEL,
+                max_tokens=1500,
+                temperature=0.3,
+                messages=[{"role": "system", "content": system_prompt}] + messages,
+                stream=True,
+            )
+            for chunk in stream:
+                delta = chunk.choices[0].delta.content
+                if delta:
+                    yield delta
+        except Exception as e:
+            yield f"[Error calling Claude: {e}]"
 
     def suggest_starters(
         self,
