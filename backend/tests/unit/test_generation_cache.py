@@ -1,7 +1,12 @@
 """Unit tests for the disk-backed generation cache (Decision Ledger #9)."""
 
 from generation import cache as cache_mod
-from generation.cache import GenerationCache, cache_key, normalize_query
+from generation.cache import (
+    GenerationCache,
+    build_request_key,
+    cache_key,
+    normalize_query,
+)
 
 
 def _key(**over):
@@ -70,6 +75,50 @@ def test_expired_entry_is_a_miss(tmp_path):
     c.set(key, {"answer": "x"})
     assert c.get(key) is None
     c.close()
+
+
+def _req_key(**over):
+    base = dict(
+        book_content_hash="bh",
+        feature="chat",
+        model="llama-3.3-70b-versatile",
+        retrieval_config={"strategy": "hybrid", "rerank": False, "k": 6},
+        system_prompt="You are Professor X. Answer only from the text.",
+        query="What is backpropagation?",
+    )
+    base.update(over)
+    return build_request_key(**base)
+
+
+def test_build_request_key_is_deterministic():
+    assert _req_key() == _req_key()
+
+
+def test_build_request_key_ignores_retrieval_config_order():
+    a = _req_key(retrieval_config={"strategy": "hybrid", "rerank": False, "k": 6})
+    b = _req_key(retrieval_config={"k": 6, "rerank": False, "strategy": "hybrid"})
+    assert a == b
+
+
+def test_build_request_key_changes_on_config_or_prompt_change():
+    baseline = _req_key()
+    assert _req_key(retrieval_config={"strategy": "vector", "k": 6}) != baseline
+    assert _req_key(system_prompt="A different prompt template.") != baseline
+    assert _req_key(model="llama-3.1-8b-instant") != baseline
+
+
+def test_build_request_key_matches_manual_composition():
+    from generation.cache import hash_config, hash_text
+
+    manual = cache_key(
+        book_content_hash="bh",
+        feature="chat",
+        model="llama-3.3-70b-versatile",
+        retrieval_config_hash=hash_config({"strategy": "hybrid", "rerank": False, "k": 6}),
+        prompt_content_hash=hash_text("You are Professor X. Answer only from the text."),
+        query="What is backpropagation?",
+    )
+    assert _req_key() == manual
 
 
 def test_clear_and_reset_stats(tmp_path):

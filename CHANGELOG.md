@@ -4,6 +4,15 @@ Format: Keep a Changelog 1.1.0 · Semantic-ish versioning per phase.
 
 ## [Unreleased] — Phase 5
 
+### Commit 5: cache wiring into /chat and /chat/stream (Decision Ledger #9)
+- **What:** both endpoints now consult the C1 cache. `/chat` returns the stored payload on a hit (no LLM call); `/chat/stream` replays it via `streaming.replay_frames` at `cache_replay_tokens_per_sec` (default 30) so a hit still feels like a live stream. On a miss, the freshly generated response is written back. Hit/miss is logged per request (`chat.cache` / `chat_stream.cache`).
+- **Fresh-turn only — a deliberate correctness bound:** the cache key excludes conversation history, so it is consulted only when the session has **no prior history**. Serving a history-blind cached answer mid-conversation would be wrong; this keeps caching to the repeat-question / first-turn case, which is exactly what the #9 eval exercises. Documented at the `_gen_cache` definition.
+- **Shared across endpoints:** `/chat` and `/chat/stream` use the same key (`feature="chat"`), so a question asked either way warms the other — the generated content is identical (same model, prompt, chunks).
+- **Not cached:** empty answers and the bracketed `[Error ...]` / `[Groq API key ...]` fallbacks (`_cacheable`), so a transient failure never poisons the cache.
+- **Helper + test:** `generation.cache.build_request_key` folds the raw retrieval-config mapping + prompt text to hashes then keys, with unit tests for determinism, config-order independence, prompt/model sensitivity, and parity with manual composition.
+- **Files:** modified `backend/main.py` (both handlers), `backend/generation/cache.py` (`build_request_key`), `backend/tests/unit/test_generation_cache.py` (+4 tests).
+- **Eval delta:** cache hit rate + warm-vs-cold latency measured in C6.
+
 ### Commit 4: streaming responses — POST /chat/stream (Decision Ledger #8)
 - **What:** a new SSE endpoint (`text/event-stream`) that reuses the exact retrieval + confidence-gate + citation path as `/chat`. Token frames `data: {"token": "...", "done": false}` stream as Groq generates; a final frame carries `answer`, `citations`, `confidence`, `citation_warning`, `refused: false`. The low-confidence refusal path emits a single terminating frame (`{...refusal, done: true}`) and closes without an LLM call. `/chat` is untouched and keeps working.
 - **Framing is a pure, tested module:** `backend/generation/streaming.py` turns a token iterator into frames (`stream_frames`), builds the refusal frame, and replays a string as a stream (`replay_frames`, used by C5's cache hits) — all unit-tested for ordering, final-frame contents, and the refusal path without needing FastAPI or Groq. `professor.py` gained `stream_tokens` (Groq `stream=True`), and message assembly was factored into `assemble_context` / `build_citations` so the blocking and streaming paths send the model identical input.

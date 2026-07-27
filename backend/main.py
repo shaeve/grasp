@@ -13,13 +13,14 @@ from dotenv import load_dotenv
 
 from ingestion.service import IngestionServiceV2
 from retrieval.service import RetrievalServiceV2
-from professor import ProfessorService
+from professor import ProfessorService, GROQ_MODEL, SYSTEM_PROMPT_TEMPLATE
 from quiz_engine import QuizEngine
 from evaluator import QuestionEvaluator
 from stores.sqlite_store import SQLiteStore
 from monitoring.logging import RequestIdMiddleware, configure_logging, get_logger
 from app.settings import get_settings
 from generation import streaming
+from generation.cache import build_request_key, get_cache
 from generation.citation_check import check_citations
 from generation.confidence import build_refusal, confidence_from_chunks
 
@@ -53,6 +54,40 @@ evaluator = QuestionEvaluator()
 # safe). Replaces the old process-local SESSIONS / QUIZZES dicts.
 store = SQLiteStore()
 settings = get_settings()
+
+# Disk-backed generation cache (#9). Keyed by book + feature + model + retrieval
+# config + prompt text + normalised query — history is deliberately NOT in the
+# key, so the cache is only consulted on a fresh turn (empty history); serving a
+# history-blind answer mid-conversation would be wrong.
+_gen_cache = get_cache() if settings.generation_cache_enabled else None
+_RETRIEVAL_CFG = {
+    "strategy": settings.retrieval_strategy,
+    "rerank": settings.rerank_enabled,
+    "rrf_k": settings.rrf_k,
+    "fetch_per_branch": settings.fetch_per_branch,
+    "rerank_pool": settings.rerank_pool,
+    "final_k": settings.final_k,
+    "rewrite": settings.query_rewriting_enabled,
+    "hyde": settings.hyde_enabled,
+    "embedding_model": settings.embedding_model,
+    "k": 6,
+}
+
+
+def _cache_key(book: dict, message: str, feature: str = "chat") -> str:
+    return build_request_key(
+        book_content_hash=str(book.get("content_hash") or book.get("book_id", "")),
+        feature=feature,
+        model=GROQ_MODEL,
+        retrieval_config=_RETRIEVAL_CFG,
+        system_prompt=SYSTEM_PROMPT_TEMPLATE,
+        query=message,
+    )
+
+
+def _cacheable(answer: str | None) -> bool:
+    """Don't cache empty answers or the bracketed error/no-key fallbacks."""
+    return bool(answer) and not str(answer).startswith("[")
 
 
 def _confidence_gate(chunks: list) -> tuple[float, dict | None]:
@@ -166,6 +201,18 @@ def chat(req: ChatRequest):
         return {**refusal, "session_id": session_id}
 
     history = store.get_session(session_id)
+
+    # Cache (#9): consult only on a fresh turn (see _gen_cache note). A hit skips
+    # the LLM call entirely.
+    cache_k = None
+    if _gen_cache is not None and not history:
+        cache_k = _cache_key(book, req.message)
+        cached = _gen_cache.get(cache_k)
+        if cached is not None:
+            log.info("chat.cache", hit=True, session_id=session_id)
+            return {**cached, "session_id": session_id}
+        log.info("chat.cache", hit=False, session_id=session_id)
+
     answer_text, citations, new_history = professor.answer(
         book_summary=book["book_summary"],
         chunks=chunks,
@@ -180,14 +227,17 @@ def chat(req: ChatRequest):
     store.put_session(session_id, new_history)
     if citation_warning:
         log.info("chat.citation_warning", session_id=session_id, warning=citation_warning)
-    return {
+
+    payload = {
         "answer": final_answer,
         "citations": citations,
-        "session_id": session_id,
         "citation_warning": citation_warning,
         "confidence": confidence,
         "refused": False,
     }
+    if cache_k is not None and _gen_cache is not None and _cacheable(final_answer):
+        _gen_cache.set(cache_k, payload)
+    return {**payload, "session_id": session_id}
 
 
 @app.post("/chat/stream")
@@ -216,18 +266,42 @@ def chat_stream(req: ChatRequest):
     system_prompt = ""
     messages: list = []
     citations: list = []
+    cache_k = None
+    cached = None
     if refusal is None:
         history = store.get_session(session_id)
-        system_prompt, messages, user_turn = professor.assemble_context(
-            book["book_summary"], chunks, req.message, history
-        )
-        citations = professor.build_citations(chunks)
+        if _gen_cache is not None and not history:
+            cache_k = _cache_key(book, req.message)
+            cached = _gen_cache.get(cache_k)
+        if cached is None:
+            system_prompt, messages, user_turn = professor.assemble_context(
+                book["book_summary"], chunks, req.message, history
+            )
+            citations = professor.build_citations(chunks)
 
     def event_stream():
         if refusal is not None:
             log.info("chat_stream.refused", session_id=session_id, confidence=confidence)
             yield streaming.refusal_frame({**refusal, "session_id": session_id})
             return
+
+        # Cache hit: replay the stored answer as a stream (#9) — no LLM call.
+        if cached is not None:
+            log.info(
+                "chat_stream.cache",
+                hit=True,
+                session_id=session_id,
+                ttft_ms=round((time.perf_counter() - t0) * 1000, 1),
+            )
+            yield from streaming.replay_frames(
+                cached.get("answer") or "",
+                citations=cached.get("citations", []),
+                confidence=cached.get("confidence", confidence),
+                citation_warning=cached.get("citation_warning"),
+                tokens_per_sec=settings.cache_replay_tokens_per_sec,
+            )
+            return
+        log.info("chat_stream.cache", hit=False, session_id=session_id)
 
         captured: dict = {}
         logged_ttft = False
@@ -246,7 +320,9 @@ def chat_stream(req: ChatRequest):
 
         def checker(full: str):
             captured["answer"] = full
-            return _enforce_citations(full, chunks)[1]  # warn-only for streaming
+            warning = _enforce_citations(full, chunks)[1]  # warn-only for streaming
+            captured["citation_warning"] = warning
+            return warning
 
         yield from streaming.stream_frames(
             timed_tokens(),
@@ -261,6 +337,17 @@ def chat_stream(req: ChatRequest):
             {"role": "assistant", "content": full_answer},
         ]
         store.put_session(session_id, new_history)
+        if cache_k is not None and _gen_cache is not None and _cacheable(full_answer):
+            _gen_cache.set(
+                cache_k,
+                {
+                    "answer": full_answer,
+                    "citations": citations,
+                    "citation_warning": captured.get("citation_warning"),
+                    "confidence": confidence,
+                    "refused": False,
+                },
+            )
 
     return StreamingResponse(
         event_stream(),

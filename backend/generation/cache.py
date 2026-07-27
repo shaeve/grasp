@@ -90,6 +90,31 @@ def cache_key(
     return _sha256(_SEP.join(parts))
 
 
+def build_request_key(
+    *,
+    book_content_hash: str,
+    feature: str,
+    model: str,
+    retrieval_config: Mapping[str, Any],
+    system_prompt: str,
+    query: str,
+) -> str:
+    """Convenience wrapper: hash the retrieval config + prompt, then key.
+
+    The caller passes the raw retrieval-config mapping and the prompt *text*; this
+    folds them to their hashes so the request site never has to remember to hash
+    them the same way twice.
+    """
+    return cache_key(
+        book_content_hash=book_content_hash,
+        feature=feature,
+        model=model,
+        retrieval_config_hash=hash_config(retrieval_config),
+        prompt_content_hash=hash_text(system_prompt),
+        query=query,
+    )
+
+
 class GenerationCache:
     """Thin wrapper over `diskcache.Cache` with hit/miss accounting.
 
