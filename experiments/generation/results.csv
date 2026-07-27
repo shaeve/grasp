@@ -1,0 +1,1 @@
+timestamp,git_sha,dataset_version,experiment,model,ttft_cold_p50_ms,ttft_cold_p95_ms,ttft_warm_p50_ms,ttft_warm_p95_ms,ttft_p50_ms,ttft_p95_ms,cache_hit_rate,cold_p50_ms,warm_p50_ms,hallucination_rate,false_answer_rate_on_oos,numeric_refusals_oos,text_refusals_oos,config_json,notes
