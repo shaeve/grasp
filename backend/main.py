@@ -18,6 +18,7 @@ from stores.sqlite_store import SQLiteStore
 from monitoring.logging import RequestIdMiddleware, configure_logging, get_logger
 from app.settings import get_settings
 from generation.citation_check import check_citations
+from generation.confidence import build_refusal, confidence_from_chunks
 
 load_dotenv()
 configure_logging()
@@ -49,6 +50,19 @@ evaluator = QuestionEvaluator()
 # safe). Replaces the old process-local SESSIONS / QUIZZES dicts.
 store = SQLiteStore()
 settings = get_settings()
+
+
+def _confidence_gate(chunks: list) -> tuple[float, dict | None]:
+    """Compute retrieval confidence (#11); return (confidence, refusal_or_None).
+
+    Runs pre-generation on the RRF-scored chunks, so /chat and /chat/stream gate
+    identically before spending an LLM call. A refusal dict means: do not call
+    the model, return this payload instead.
+    """
+    confidence = confidence_from_chunks(chunks, settings.rrf_k)
+    if settings.refusal_enabled and confidence < settings.min_confidence:
+        return confidence, build_refusal(confidence, chunks)
+    return confidence, None
 
 
 def _enforce_citations(answer_text: str, chunks: list) -> tuple[str, str | None]:
@@ -141,6 +155,13 @@ def chat(req: ChatRequest):
         chapter=req.chapter,
     )
     session_id = req.session_id or uuid.uuid4().hex[:12]
+
+    # Confidence gate (#11): refuse before spending an LLM call if retrieval is weak.
+    confidence, refusal = _confidence_gate(chunks)
+    if refusal is not None:
+        log.info("chat.refused", session_id=session_id, confidence=confidence)
+        return {**refusal, "session_id": session_id}
+
     history = store.get_session(session_id)
     answer_text, citations, new_history = professor.answer(
         book_summary=book["book_summary"],
@@ -161,6 +182,8 @@ def chat(req: ChatRequest):
         "citations": citations,
         "session_id": session_id,
         "citation_warning": citation_warning,
+        "confidence": confidence,
+        "refused": False,
     }
 
 

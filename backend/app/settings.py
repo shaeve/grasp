@@ -57,6 +57,7 @@ class Settings(BaseSettings):
     # Refusal on low confidence (#11): confidence is the top-1 RRF fusion score
     # normalised by 1/rrf_k. Below this, /chat returns a structured refusal
     # instead of an answer. Calibrated on the eval set in Phase 5 C6.
+    refusal_enabled: bool = True
     min_confidence: float = 0.15
 
     # Cached responses are replayed to the streaming client at this rate so a

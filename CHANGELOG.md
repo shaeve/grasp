@@ -4,6 +4,14 @@ Format: Keep a Changelog 1.1.0 · Semantic-ish versioning per phase.
 
 ## [Unreleased] — Phase 5
 
+### Commit 3: refusal on low confidence (Decision Ledger #11)
+- **What:** `backend/generation/confidence.py`. `confidence_from_chunks` reads the top-1 RRF fusion score (already on each hybrid chunk) and normalises it to 0..1 by `score * rrf_k`, clamped. Below `settings.min_confidence` (default 0.15) `/chat` returns a structured refusal — `{answer: null, refused: true, reason: "insufficient_evidence", confidence, retrieved: <top-3 previews>}` — *before* spending an LLM call. Successful responses gain `confidence` and `refused: false`.
+- **Honest limitation, stated up front:** Phase 3 rejected the reranker, so there is no rerank score to gate on. RRF confidence is rank-based; because vector search always returns nearest neighbours, an out-of-scope query still retrieves *something* and its confidence is only low when the branches disagree or BM25 finds no lexical anchor. Whether that separates the 4 OOS eval questions from in-scope is **empirical — measured and calibrated in C6, not asserted here**. The LLM's own refusal protocol stays the primary guard; this is the numeric second line. The module docstring says all of this.
+- **Additive-safe refusal:** the refusal payload keeps `citations: []` and `citation_warning: null` so no field the client already reads disappears on a refusal.
+- **Settings:** `refusal_enabled=True`, `min_confidence=0.15`.
+- **Files:** added `backend/generation/confidence.py`, `backend/tests/unit/test_confidence.py`; modified `backend/main.py` (pre-generation gate in `/chat`), `backend/app/settings.py`.
+- **Eval delta:** false-answer rate on OOS measured in C6.
+
 ### Commit 2: citation enforcement (Decision Ledger #10)
 - **What:** `backend/generation/citation_check.py` extracts every quoted span from an answer — double-quoted spans (straight or curly) and the `Chapter N: '...'` single-quote evidence pattern — and fuzzy-matches each against the retrieved chunks. A span scoring below `partial_ratio` 90 is a hallucinated citation. Default action **paraphrase**: strip the quote marks so it no longer reads as verbatim, and attach a `citation_warning`. Alternative **refuse** hands off to the C3 refusal path.
 - **Fuzzy matcher, no new dep:** uses `rapidfuzz.partial_ratio` when installed, else a stdlib `difflib` windowed fallback on the same 0..100 scale — so the phase's "no new deps beyond diskcache" constraint holds while still implementing the specified rapidfuzz semantics. A unit test forces the fallback path and confirms the same verdict.
