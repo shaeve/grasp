@@ -11,6 +11,8 @@ from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+CitationFailureMode = Literal["paraphrase", "refuse"]
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="ATB_", extra="ignore")
@@ -43,6 +45,25 @@ class Settings(BaseSettings):
     # Query rewriting measured and REJECTED (Decision Ledger #6): +0.0pp on every
     # category Recall@5, +0.64pp MRR, for +267ms p50 / +2286ms p95 (a 9x latency
     # increase for a rounding-error gain). Code kept; off by default.
+    # --- generation (Phase 5) ---
+    # Citation enforcement (#10): every quoted span in an answer must fuzzy-match
+    # (rapidfuzz partial_ratio >= this) some retrieved chunk, else it is treated
+    # as a hallucinated citation. Default action de-quotes it to paraphrase and
+    # attaches a citation_warning; "refuse" routes to the refusal path instead.
+    citation_check_enabled: bool = True
+    citation_threshold: float = 90.0
+    citation_on_failure: CitationFailureMode = "paraphrase"
+
+    # Refusal on low confidence (#11): confidence is the top-1 RRF fusion score
+    # normalised by 1/rrf_k. Below this, /chat returns a structured refusal
+    # instead of an answer. Calibrated on the eval set in Phase 5 C6.
+    min_confidence: float = 0.15
+
+    # Cached responses are replayed to the streaming client at this rate so a
+    # cache hit feels like a fresh stream rather than an instant dump (#8/#9).
+    cache_replay_tokens_per_sec: float = 30.0
+    generation_cache_enabled: bool = True
+
     query_rewriting_enabled: bool = False
     # HyDE: implemented, measured (+0.0pp paraphrased R@5, +0.0pp multi_hop R@5,
     # +1.61pp MRR, +3.85pp Recall@1, +2557ms p50 / +3884ms p95), did not clear the

@@ -4,6 +4,16 @@ Format: Keep a Changelog 1.1.0 · Semantic-ish versioning per phase.
 
 ## [Unreleased] — Phase 5
 
+### Commit 2: citation enforcement (Decision Ledger #10)
+- **What:** `backend/generation/citation_check.py` extracts every quoted span from an answer — double-quoted spans (straight or curly) and the `Chapter N: '...'` single-quote evidence pattern — and fuzzy-matches each against the retrieved chunks. A span scoring below `partial_ratio` 90 is a hallucinated citation. Default action **paraphrase**: strip the quote marks so it no longer reads as verbatim, and attach a `citation_warning`. Alternative **refuse** hands off to the C3 refusal path.
+- **Fuzzy matcher, no new dep:** uses `rapidfuzz.partial_ratio` when installed, else a stdlib `difflib` windowed fallback on the same 0..100 scale — so the phase's "no new deps beyond diskcache" constraint holds while still implementing the specified rapidfuzz semantics. A unit test forces the fallback path and confirms the same verdict.
+- **Design choices:** single quotes only count after a colon, so contractions/possessives (`crew's`, `it's`) are never mistaken for quotes; spans under 8 chars are skipped (a single common word fuzzy-matches anything); the enforced answer is written back into stored history so the conversation matches what the user saw.
+- **Streaming caveat (looking ahead to C4):** on `/chat` the failed span is de-quoted in place. Streaming can only *warn* in the final frame — a token already sent cannot be retracted — so `_enforce_citations` returns the warning for both paths and the rewrite is used only where it can be.
+- **Settings:** `citation_check_enabled=True`, `citation_threshold=90.0`, `citation_on_failure="paraphrase"`.
+- **Response shape:** `/chat` gains an additive `citation_warning` field (null when all quotes verify).
+- **Files:** added `backend/generation/citation_check.py`, `backend/tests/unit/test_citation_check.py`; modified `backend/main.py` (wire into `/chat`), `backend/app/settings.py`.
+- **Eval delta:** hallucination rate measured in C6.
+
 ### Commit 1: disk-backed generation cache (Decision Ledger #9 groundwork)
 - **What:** `backend/generation/cache.py` — a `diskcache`-backed store for full response objects (answer + citations + metadata), keyed by `sha256(book_content_hash | feature | model | retrieval_config_hash | prompt_content_hash | query_normalized)`. TTL 30 days (configurable), stored under `./cache/generation` (`GENERATION_CACHE_DIR` env override).
 - **Key design — miss-safe:** every input that could change the answer is in the key, so any change (book re-ingest, model swap, retrieval-config change, prompt edit, query wording) is a miss. A stale answer is worse than a recomputed one. `normalize_query` folds only case + whitespace — deliberately *not* punctuation or word order, since those can change meaning.

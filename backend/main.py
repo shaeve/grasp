@@ -16,6 +16,8 @@ from quiz_engine import QuizEngine
 from evaluator import QuestionEvaluator
 from stores.sqlite_store import SQLiteStore
 from monitoring.logging import RequestIdMiddleware, configure_logging, get_logger
+from app.settings import get_settings
+from generation.citation_check import check_citations
 
 load_dotenv()
 configure_logging()
@@ -46,6 +48,25 @@ evaluator = QuestionEvaluator()
 # Chat sessions + generated quizzes persist in SQLite (survives reload, multi-worker
 # safe). Replaces the old process-local SESSIONS / QUIZZES dicts.
 store = SQLiteStore()
+settings = get_settings()
+
+
+def _enforce_citations(answer_text: str, chunks: list) -> tuple[str, str | None]:
+    """Run citation enforcement (#10); return (final_answer, citation_warning).
+
+    Shared by /chat and /chat/stream. On /chat the failed span is de-quoted in
+    place; streaming can only warn (a token already sent cannot be retracted),
+    so it reuses the returned warning without the rewrite.
+    """
+    if not settings.citation_check_enabled or not answer_text:
+        return answer_text, None
+    result = check_citations(
+        answer_text,
+        chunks,
+        threshold=settings.citation_threshold,
+        on_failure=settings.citation_on_failure,
+    )
+    return result.answer, result.citation_warning
 
 
 class ChatRequest(BaseModel):
@@ -127,8 +148,20 @@ def chat(req: ChatRequest):
         question=req.message,
         history=history,
     )
+    final_answer, citation_warning = _enforce_citations(answer_text, chunks)
+    # Reflect the enforced answer in stored history so the conversation matches
+    # what the user actually saw.
+    if new_history and new_history[-1].get("role") == "assistant":
+        new_history[-1]["content"] = final_answer
     store.put_session(session_id, new_history)
-    return {"answer": answer_text, "citations": citations, "session_id": session_id}
+    if citation_warning:
+        log.info("chat.citation_warning", session_id=session_id, warning=citation_warning)
+    return {
+        "answer": final_answer,
+        "citations": citations,
+        "session_id": session_id,
+        "citation_warning": citation_warning,
+    }
 
 
 @app.post("/quiz/generate")
