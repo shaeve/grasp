@@ -2,7 +2,15 @@
 All notable changes to AskTheBook. Newest first.
 Format: Keep a Changelog 1.1.0 · Semantic-ish versioning per phase.
 
-## [Unreleased]
+## [Unreleased] — Phase 5
+
+### Commit 1: disk-backed generation cache (Decision Ledger #9 groundwork)
+- **What:** `backend/generation/cache.py` — a `diskcache`-backed store for full response objects (answer + citations + metadata), keyed by `sha256(book_content_hash | feature | model | retrieval_config_hash | prompt_content_hash | query_normalized)`. TTL 30 days (configurable), stored under `./cache/generation` (`GENERATION_CACHE_DIR` env override).
+- **Key design — miss-safe:** every input that could change the answer is in the key, so any change (book re-ingest, model swap, retrieval-config change, prompt edit, query wording) is a miss. A stale answer is worse than a recomputed one. `normalize_query` folds only case + whitespace — deliberately *not* punctuation or word order, since those can change meaning.
+- **Not wired yet:** C5 wires it into `/chat` and `/chat/stream`. This commit is the module + tests only.
+- **Dependency:** `diskcache==5.6.3` promoted from a transitive dep to a direct one in `pyproject.toml` (the single new dep this phase allows); it was already fully resolved in `uv.lock`, so the lock gains only the two root-package references (no re-resolution). `uv.lock` should still be regenerated with `make lock` on a machine with `uv` to be safe — this environment has none.
+- **Files:** added `backend/generation/__init__.py`, `backend/generation/cache.py`, `backend/tests/unit/test_generation_cache.py`; modified `pyproject.toml`, `uv.lock`.
+- **Eval delta:** n/a (not wired; measured in C6).
 
 ## [Phase 4] — 2026-07-20
 

@@ -227,6 +227,7 @@ version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
     { name = "chromadb" },
+    { name = "diskcache" },
     { name = "docling" },
     { name = "docling-core" },
     { name = "fastapi" },
@@ -263,6 +264,7 @@ eval = [
 [package.metadata]
 requires-dist = [
     { name = "chromadb", specifier = "==0.5.5" },
+    { name = "diskcache", specifier = "==5.6.3" },
     { name = "docling", specifier = "==2.107.0" },
     { name = "docling-core", specifier = "==2.85.0" },
     { name = "fastapi", specifier = "==0.115.0" },
