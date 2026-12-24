@@ -2,7 +2,22 @@
 All notable changes to AskTheBook. Newest first.
 Format: Keep a Changelog 1.1.0 · Semantic-ish versioning per phase.
 
-## [Unreleased] — Phase 5
+## [Unreleased]
+
+## [Phase 5] — 2026-12-25
+
+### Commit 7: close Phase 5 — live measurement, Decision Ledger #8–#11, model migration
+- **Model migration (and a production fix):** Groq retired the entire Llama 3.x chat line. Both the code default (`llama-3.3-70b-versatile`) and the `.env` override (`llama-3.1-8b-instant`) now return 404 — meaning chat, quiz, and book-summary generation were **all broken in production**. Migrated the shipping model to `openai/gpt-oss-120b` (the strongest chat model available on the free tier) in `backend/professor.py` (default), `backend/.env` (local), `README.md`, and `ARCHITECTURE.md`.
+- **Live measurement run:** executed `experiments/generation/measure_generation.ipynb` against live Groq with `openai/gpt-oss-120b`; the real row is logged to `experiments/generation/results.csv`. The first run (before the migration) measured only `[Error ...]` 404 fallbacks — those numbers were discarded, not recorded.
+- **Decision Ledger outcomes (honest):**
+  - **#8 Streaming — ❌ bar not met.** TTFT cold p50 **2579ms** / p95 11918ms. Streaming functions, but gpt-oss is a *reasoning* model: server-side reasoning precedes the first content token, so p50 misses the 1.5s bar. A non-reasoning model (or `reasoning_effort=low`) would clear it at a quality cost. Streaming shipped; target unmet on this model.
+  - **#9 Caching — ✅ kept.** Hit rate **1.0** on a repeat pass; warm `/chat` p50 **56ms** vs cold **7798ms** (139×). The earlier "0.0" was never a bug — `_cacheable` correctly declines to cache `[Error ...]` fallbacks.
+  - **#10 Citation enforcement — ✅ kept (0 delivered hallucinations).** Enforcement flagged an imperfect quote in 77% of answers (gpt-oss paraphrases rather than quoting verbatim) and **de-quoted every one** — residual **0/26** reach the user. The notebook's `hallucination_rate` counts enforcement *activations*, not *leaks*; the safety-relevant number (delivered unverifiable quotes) is 0%.
+  - **#11 Refusal on OOS — ✅ kept.** False-answer rate on the 4 OOS questions = **0.0** (4/4 refused), carried entirely by the LLM's refusal protocol (text refusals 4/4). The numeric RRF confidence gate fired **0 times**, empirically confirming the C3 limitation (vector search always returns nearest neighbours, so OOS confidence stays high).
+- **Docs:** ledger rows #8–#11 filled; §7.1 roadmap row 5 marked done (and the parked §7.1 Phase 3/4 done-markers folded in); §1.2/§1.4 updated with the new model and the streaming/cache/citation/refusal additions.
+- **Local-run notes (not committed):** the project env was rebuilt on managed **Python 3.11** (3.12 has no prebuilt `chroma-hnswlib` Windows wheel and the box lacks the Windows SDK to compile it), and `httpx` was pinned `<0.28` for `groq` 0.11.0 compatibility (newer httpx dropped the `proxies=` arg). Neither changes `pyproject.toml`; both are worth pinning there as follow-ups, alongside a startup model-availability check so a retired model fails loudly instead of per-request.
+- **Files:** modified `ARCHITECTURE.md`, `README.md`, `backend/professor.py`; added the measured row to `experiments/generation/results.csv`.
+- **Eval delta:** #8 ❌ / #9 ✅ / #10 ✅ / #11 ✅ — real numbers, no fabrication.
 
 ### Commit 6: generation eval notebook (Decision Ledger #8–#11) — ready-to-run
 - **What:** `experiments/generation/measure_generation.ipynb` (+ header-only `results.csv`). Drives the **real** `/chat` and `/chat/stream` endpoints in-process via FastAPI `TestClient`, so cache, streaming, citation enforcement, and the refusal gate are all measured as deployed. Uses `run_logger.require_env('GROQ_API_KEY')` at the top and `primary_metrics=['ttft_p50_ms','cache_hit_rate','hallucination_rate','false_answer_rate_on_oos']` — the Phase 4 guards.

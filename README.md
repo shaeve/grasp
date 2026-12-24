@@ -55,7 +55,7 @@ Create `backend/.env` (copy from `.env.example`) with the following:
 
 ```env
 GROQ_API_KEY=your_groq_api_key_here
-GROQ_MODEL=llama-3.3-70b-versatile
+GROQ_MODEL=openai/gpt-oss-120b
 EMBEDDING_MODEL=all-MiniLM-L6-v2
 CHROMA_PERSIST_DIR=./chroma_data
 UPLOAD_DIR=./uploads
@@ -131,7 +131,7 @@ Set in `backend/.env`:
 | Variable | Default | Purpose |
 |---|---|---|
 | `GROQ_API_KEY` | (required) | Your Groq API key — free at console.groq.com |
-| `GROQ_MODEL` | `llama-3.3-70b-versatile` | Model used for chat, quiz, and evaluation |
+| `GROQ_MODEL` | `openai/gpt-oss-120b` | Model used for chat, quiz, and evaluation (migrated from `llama-3.3-70b-versatile` after Groq retired the Llama 3.x chat line) |
 | `EMBEDDING_MODEL` | `all-MiniLM-L6-v2` | sentence-transformers model (runs locally, no API cost) |
 | `CHROMA_PERSIST_DIR` | `./chroma_data` | Persistent vector store directory |
 | `UPLOAD_DIR` | `./uploads` | Where uploaded files are saved |

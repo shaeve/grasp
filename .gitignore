@@ -17,6 +17,11 @@ venv/
 backend/chroma_data/
 backend/uploads/
 
+# Generation cache + stray per-run vector stores (created when notebooks/app run)
+cache/
+**/chroma_data/
+experiments/**/cache/
+
 # Eval harness run artifacts (generated)
 backend/tests/eval/runs/*.json
 backend/tests/eval/runs/sweeps/*.csv
