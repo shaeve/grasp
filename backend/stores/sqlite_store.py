@@ -57,6 +57,12 @@ class SQLiteStore:
                 "  payload    TEXT NOT NULL,"
                 "  created_at REAL NOT NULL)"
             )
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS notes ("
+                "  book_id    TEXT PRIMARY KEY,"
+                "  payload    TEXT NOT NULL,"
+                "  created_at REAL NOT NULL)"
+            )
 
     # ---- sessions ----------------------------------------------------------
     def get_session(self, session_id: str) -> list[dict[str, Any]]:
@@ -94,4 +100,23 @@ class SQLiteStore:
                 "ON CONFLICT(quiz_id) DO UPDATE SET "
                 "payload = excluded.payload, created_at = excluded.created_at",
                 (quiz_id, data, time.time()),
+            )
+
+    # ---- notes -------------------------------------------------------------
+    def get_notes(self, book_id: str) -> dict[str, Any] | None:
+        """Return the stored notes payload for `book_id`, or None if absent."""
+        with closing(self._connect()) as conn:
+            row = conn.execute(
+                "SELECT payload FROM notes WHERE book_id = ?", (book_id,)
+            ).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def put_notes(self, book_id: str, payload: dict[str, Any]) -> None:
+        data = json.dumps(payload, default=str)
+        with closing(self._connect()) as conn, conn:
+            conn.execute(
+                "INSERT INTO notes (book_id, payload, created_at) VALUES (?, ?, ?) "
+                "ON CONFLICT(book_id) DO UPDATE SET "
+                "payload = excluded.payload, created_at = excluded.created_at",
+                (book_id, data, time.time()),
             )
