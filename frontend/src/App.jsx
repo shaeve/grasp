@@ -1,5 +1,6 @@
 import UploadPanel from './components/UploadPanel.jsx'
 import ChatPanel from './components/ChatPanel.jsx'
+import NotesPanel from './components/NotesPanel.jsx'
 import QuizPanel from './components/QuizPanel.jsx'
 import EvaluationReport from './components/EvaluationReport.jsx'
 import TabSwitcher from './components/TabSwitcher.jsx'
@@ -18,6 +19,7 @@ export default function App() {
         <TabSwitcher />
         <div className="flex-1 overflow-hidden">
           {state.activeTab === 'chat' && <ChatPanel />}
+          {state.activeTab === 'notes' && <NotesPanel />}
           {state.activeTab === 'quiz' && <QuizPanel />}
           {state.activeTab === 'eval' && <EvaluationReport />}
         </div>

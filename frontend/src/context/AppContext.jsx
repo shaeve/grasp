@@ -9,6 +9,7 @@ const initial = {
   activeChapter: null,
   chat: { messages: [], sessionId: null },
   quiz: null,
+  notes: null,
   studentAnswers: {},
   activeTab: 'chat'
 }

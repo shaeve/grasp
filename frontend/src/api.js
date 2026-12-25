@@ -116,3 +116,12 @@ export const suggestQuestions = (payload) =>
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload)
   })
+
+export const generateNotes = (payload) =>
+  jsonFetch('/notes/generate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  })
+
+export const getNotes = (bookId) => jsonFetch('/notes/' + bookId)

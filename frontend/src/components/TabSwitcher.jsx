@@ -2,6 +2,7 @@ import { useApp } from '../context/AppContext.jsx'
 
 const TABS = [
   { key: 'chat', label: 'Chat' },
+  { key: 'notes', label: 'Notes' },
   { key: 'quiz', label: 'Quiz' },
   { key: 'eval', label: 'Evaluation Report' }
 ]
