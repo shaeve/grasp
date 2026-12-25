@@ -4,6 +4,13 @@ Format: Keep a Changelog 1.1.0 · Semantic-ish versioning per phase.
 
 ## [Unreleased]
 
+### Frontend: streaming chat + whole-book default scope
+- **Streaming UI:** `ChatPanel` now consumes `POST /chat/stream` (SSE) via a new `api.chatStream` reader — the professor's answer fills in **token-by-token** with a live cursor instead of blocking on the full response. Session continuity is kept via the `X-Session-Id` header (and the refusal frame's `session_id`). Verified live against `gpt-oss-120b`.
+- **Surfaced Phase 5 fields the UI used to drop:** a "not in the book" **refused** state (amber-bordered bubble) and a **citation-warning** badge (shown when enforcement de-quoted an unverifiable span).
+- **Fixed default chapter scope (bug):** uploading a book no longer auto-scopes chat to Chapter 1 — `activeChapter` defaults to whole-book (`null`). The old default made the *first* question refuse whenever Chapter 1's chunks were sparse. Chapter selection is now a **toggle** (click the active chapter to return to whole-book).
+- **Files:** `frontend/src/api.js`, `frontend/src/components/ChatPanel.jsx`, `frontend/src/components/UploadPanel.jsx`.
+- **Known pre-existing bug (NOT fixed here):** ingestion assigns most of this test book's chunks the wrong `chapter_number`, so explicitly scoping to Chapters 1–5 returns zero chunks and (correctly) refuses; only Chapter 6 and whole-book retrieval return content. Whole-book chat — the new default — is unaffected. Tracked as an ingestion/chapter-assignment follow-up (Phase 1 code, predates this work).
+
 ## [Phase 5] — 2026-12-25
 
 ### Commit 7: close Phase 5 — live measurement, Decision Ledger #8–#11, model migration

@@ -24,7 +24,10 @@ export default function UploadPanel() {
       setStatus('Ready')
       update({
         book: result,
-        activeChapter: result.chapters?.[0]?.number ?? null,
+        // Default to whole-book scope (null). Scoping to a single chapter is
+        // opt-in via the chapter list; defaulting to Chapter 1 made the first
+        // question refuse whenever that chapter's chunks were sparse.
+        activeChapter: null,
         chat: { messages: [], sessionId: null },
         quiz: null,
         studentAnswers: {}
@@ -149,7 +152,17 @@ export default function UploadPanel() {
               <li key={ch.number} className="group">
                 <div className="flex items-center justify-between gap-1">
                   <button
-                    onClick={() => update({ activeChapter: ch.number })}
+                    onClick={() =>
+                      update({
+                        activeChapter:
+                          state.activeChapter === ch.number ? null : ch.number
+                      })
+                    }
+                    title={
+                      state.activeChapter === ch.number
+                        ? 'Scoped to this chapter — click to search the whole book'
+                        : 'Click to scope chat to this chapter'
+                    }
                     className={`flex-1 text-left px-2 py-1.5 rounded transition-colors text-xs leading-snug ${
                       state.activeChapter === ch.number
                         ? 'bg-accent/20 text-textp'

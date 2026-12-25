@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { chat, suggestQuestions } from '../api.js'
+import { chatStream, suggestQuestions } from '../api.js'
 import { useApp } from '../context/AppContext.jsx'
 
 export default function ChatPanel() {
-  const { state, update } = useApp()
+  const { state, update, setState } = useApp()
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [suggestions, setSuggestions] = useState([])
@@ -23,47 +23,78 @@ export default function ChatPanel() {
       .catch(() => setSuggestions([]))
   }, [state.book?.book_id, state.activeChapter])
 
+  // Patch only the last (professor) message — safe because `busy` blocks
+  // concurrent sends, so the streaming placeholder is always the final entry.
+  const patchLast = (patch) =>
+    setState((s) => {
+      const messages = s.chat.messages.slice()
+      const i = messages.length - 1
+      if (i < 0) return s
+      messages[i] =
+        typeof patch === 'function' ? patch(messages[i]) : { ...messages[i], ...patch }
+      return { ...s, chat: { ...s.chat, messages } }
+    })
+
   const send = async (msgOverride) => {
     const text = (msgOverride ?? input).trim()
     if (!text || busy || !state.book) return
     setBusy(true)
     setInput('')
 
-    const userMsg = { role: 'student', content: text }
-    const baseMessages = [...state.chat.messages, userMsg]
-    update({ chat: { ...state.chat, messages: baseMessages } })
+    // Append the user turn + an empty professor placeholder we stream into.
+    setState((s) => ({
+      ...s,
+      chat: {
+        ...s.chat,
+        messages: [
+          ...s.chat.messages,
+          { role: 'student', content: text },
+          { role: 'professor', content: '', streaming: true }
+        ]
+      }
+    }))
 
-    try {
-      const res = await chat({
+    await chatStream(
+      {
         book_id: state.book.book_id,
         message: text,
         session_id: state.chat.sessionId,
         chapter: state.activeChapter
-      })
-      const profMsg = {
-        role: 'professor',
-        content: res.answer,
-        citations: res.citations
+      },
+      {
+        onToken: (tok) => patchLast((m) => ({ ...m, content: m.content + tok })),
+        onFinal: (f) => {
+          if (f.refused || f.answer == null) {
+            patchLast((m) => ({
+              ...m,
+              content:
+                "I couldn't find anything in this book to answer that. Try rephrasing, or ask about a topic the book covers.",
+              refused: true,
+              streaming: false
+            }))
+          } else {
+            patchLast((m) => ({
+              ...m,
+              content: f.answer,
+              citations: f.citations,
+              confidence: f.confidence,
+              citationWarning: f.citation_warning,
+              streaming: false
+            }))
+          }
+          if (f.session_id) {
+            setState((s) => ({ ...s, chat: { ...s.chat, sessionId: f.session_id } }))
+          }
+        },
+        onError: (e) =>
+          patchLast((m) => ({
+            ...m,
+            content: m.content || `[Error: ${e.message}]`,
+            streaming: false
+          }))
       }
-      update({
-        chat: {
-          sessionId: res.session_id,
-          messages: [...baseMessages, profMsg]
-        }
-      })
-    } catch (e) {
-      update({
-        chat: {
-          ...state.chat,
-          messages: [
-            ...baseMessages,
-            { role: 'professor', content: `[Error: ${e.message}]` }
-          ]
-        }
-      })
-    } finally {
-      setBusy(false)
-    }
+    )
+    setBusy(false)
   }
 
   if (!state.book) {
@@ -101,14 +132,25 @@ export default function ChatPanel() {
               className={`max-w-2xl rounded-lg px-4 py-3 ${
                 m.role === 'student'
                   ? 'bg-accent/20 text-textp'
-                  : 'bg-surface text-textp border border-bg'
+                  : m.refused
+                    ? 'bg-surface text-textp border border-amber-500/40'
+                    : 'bg-surface text-textp border border-bg'
               }`}
             >
               <div className="text-xs text-texts mb-1 font-semibold uppercase tracking-wider">
                 {m.role === 'student' ? 'You' : 'Professor'}
               </div>
               <div className="whitespace-pre-wrap text-sm leading-relaxed">
-                {m.content}
+                {m.streaming && !m.content ? (
+                  <span className="text-texts italic">Professor is thinking…</span>
+                ) : (
+                  <>
+                    {m.content}
+                    {m.streaming && (
+                      <span className="inline-block w-1.5 h-4 ml-0.5 align-text-bottom bg-accent/70 animate-pulse" />
+                    )}
+                  </>
+                )}
               </div>
               {m.citations?.length > 0 && (
                 <div className="mt-2 flex flex-wrap gap-1">
@@ -126,13 +168,19 @@ export default function ChatPanel() {
                   ))}
                 </div>
               )}
+              {m.citationWarning && (
+                <div className="mt-2 text-[11px] text-amber-400/90 flex items-start gap-1">
+                  <span aria-hidden>⚠</span>
+                  <span>
+                    Some quoted text couldn’t be verified against the book and was
+                    unquoted.
+                  </span>
+                </div>
+              )}
             </div>
           </div>
         ))}
 
-        {busy && (
-          <div className="text-texts text-sm italic">Professor is thinking…</div>
-        )}
         <div ref={endRef} />
       </div>
 

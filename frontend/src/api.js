@@ -45,6 +45,57 @@ export const chat = (payload) =>
     body: JSON.stringify(payload)
   })
 
+// Streaming chat over SSE (POST /chat/stream). Reads the backend's
+// `data: {...}` frames: token frames ({token, done:false}) call onToken; the
+// terminating frame ({done:true, answer, citations, confidence,
+// citation_warning, refused}) — or a refusal frame — calls onFinal. The session
+// id comes back in the X-Session-Id header (and in the refusal frame).
+export async function chatStream(payload, { onToken, onFinal, onError } = {}) {
+  try {
+    const res = await fetch(BASE + '/chat/stream', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    })
+    if (!res.ok || !res.body) {
+      const err = await res.text().catch(() => '')
+      throw new Error(err || `HTTP ${res.status}`)
+    }
+    const headerSession = res.headers.get('X-Session-Id') || payload.session_id || null
+    const reader = res.body.getReader()
+    const decoder = new TextDecoder()
+    let buf = ''
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      buf += decoder.decode(value, { stream: true })
+      let sep
+      while ((sep = buf.indexOf('\n\n')) !== -1) {
+        const raw = buf.slice(0, sep)
+        buf = buf.slice(sep + 2)
+        const dataLine = raw.split('\n').find((l) => l.startsWith('data:'))
+        if (!dataLine) continue
+        const json = dataLine.slice(5).trim()
+        if (!json) continue
+        let frame
+        try {
+          frame = JSON.parse(json)
+        } catch {
+          continue
+        }
+        if (frame.done) {
+          onFinal?.({ ...frame, session_id: frame.session_id || headerSession })
+          return
+        }
+        if (frame.token != null) onToken?.(frame.token)
+      }
+    }
+  } catch (e) {
+    if (onError) onError(e)
+    else throw e
+  }
+}
+
 export const generateQuiz = (payload) =>
   jsonFetch('/quiz/generate', {
     method: 'POST',
