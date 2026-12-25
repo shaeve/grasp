@@ -49,7 +49,7 @@ Blend: **editorial** on the RAG side, **gamified/arcade** chrome on the study si
    - *single screen + a mode toggle* — rejected: doesn't deliver the distinct editorial front door the user asked for.
 2. **Gamification source — CHOSEN: client-side derivation from existing events**, stored in `state.progress` (localStorage).
    - *backend-persisted progress* — deferred: no backend work this track; localStorage is enough for single-user v1.
-3. **Gamification math testing — CHOSEN: pure functions in `src/lib/progress.js` + add `vitest`** (dev-dep) to unit-test them TDD-style; the visual shell is verified by `npm run build` + manual. (The repo has no frontend test runner today; the mastery/XP formulas are real logic worth a RED→GREEN test. If you'd rather not add vitest, fallback is manual verification only — flagged for your call.)
+3. **Gamification math testing — CHOSEN (confirmed): pure functions in `src/lib/progress.js` + `vitest`** (dev-dep) to unit-test them TDD-style; the visual shell is verified by `npm run build` + manual. The repo has no frontend test runner today; the mastery/XP formulas are real logic worth a RED→GREEN test. **Fonts confirmed:** Press Start 2P (arcade chrome) + Space Grotesk (editorial headlines), body stays Inter.
 
 ## Decided design (the how)
 
