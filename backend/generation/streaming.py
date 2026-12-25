@@ -69,11 +69,16 @@ def stream_frames(
     citations: list[dict[str, Any]],
     confidence: float,
     citation_checker: Callable[[str], str | None] | None = None,
+    finalizer: Callable[[str], str] | None = None,
 ) -> Iterator[str]:
     """Yield a token frame per token, then one final frame.
 
-    `citation_checker` receives the fully buffered answer and returns a
+    `citation_checker` receives the fully buffered RAW answer and returns a
     `citation_warning` (or None); it runs once, after the last token.
+    `finalizer` (optional) rewrites the buffered answer for the final frame only
+    — e.g. prose tidy-up — and runs AFTER the checker so verification still sees
+    exactly what the model produced. Tokens stream raw; the client swaps in the
+    final answer when the done frame arrives.
     """
     buffer: list[str] = []
     for tok in tokens:
@@ -81,7 +86,8 @@ def stream_frames(
         yield token_frame(tok)
     full = "".join(buffer)
     warning = citation_checker(full) if citation_checker else None
-    yield final_frame(full, citations, confidence, warning)
+    final_text = finalizer(full) if finalizer else full
+    yield final_frame(final_text, citations, confidence, warning)
 
 
 def replay_frames(

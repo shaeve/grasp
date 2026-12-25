@@ -4,12 +4,18 @@ Format: Keep a Changelog 1.1.0 · Semantic-ish versioning per phase.
 
 ## [Unreleased]
 
+### Fixes: chapter ingestion, quizzes, and answer formatting
+- **Chapter-scoped chat & quizzes were broken (root-caused & fixed).** Scoping chat to Chapters 1–5, and generating a quiz for them, returned nothing / "No content found". The cause was **not** the V2 metadata code (which tags chapters correctly) but a **stale legacy collection**: the test book had been ingested by the pre-V2 path (`parser: None`, 2 chunks, chapters collapsed), and content-hash **dedup kept returning it** instead of re-ingesting. Re-ingesting through V2 now yields `parser: docling`, 7 chunks, every chapter correctly tagged; all six chapters return content and generate quizzes.
+- **Legacy DOCX fallback chapter-collapse (fixed).** The fallback parser grouped 30 paragraphs per "page" and detected chapters per page, so a short handbook with several chapters on one page collapsed every chunk onto the *last* chapter. `_parse_docx` now starts each `Heading 1` on a fresh page. (`backend/ingest.py`)
+- **Quiz 500 on Windows (fixed).** `/quiz/generate` crashed with `UnicodeEncodeError` when a log line carried non-Latin-1 book text (e.g. a `U+2011` non-breaking hyphen) to the cp1252 console. Logging now forces UTF-8 on the log streams so a log line can never take down a request. (`backend/monitoring/logging.py`)
+- **Answer formatting (fixed).** Replaced the rigid `**1. CONCEPT ANCHOR** / … / **4. CONNECTION —**` template with a natural teaching-prose prompt (lead with the answer, one short cited quote, light Markdown). The chat UI now **renders Markdown** (`react-markdown` + `remark-gfm`) instead of showing raw `**`. A deterministic `tidy_prose` pass folds em/en-dashes to commas and exotic hyphens to ASCII on the final answer (after citation verification, so quote-checking is unaffected; digit ranges like `3-5` are preserved). (`backend/professor.py`, `backend/generation/prose.py`, `backend/generation/streaming.py`, `backend/main.py`, `frontend/src/components/ChatPanel.jsx`)
+
 ### Frontend: streaming chat + whole-book default scope
 - **Streaming UI:** `ChatPanel` now consumes `POST /chat/stream` (SSE) via a new `api.chatStream` reader — the professor's answer fills in **token-by-token** with a live cursor instead of blocking on the full response. Session continuity is kept via the `X-Session-Id` header (and the refusal frame's `session_id`). Verified live against `gpt-oss-120b`.
 - **Surfaced Phase 5 fields the UI used to drop:** a "not in the book" **refused** state (amber-bordered bubble) and a **citation-warning** badge (shown when enforcement de-quoted an unverifiable span).
 - **Fixed default chapter scope (bug):** uploading a book no longer auto-scopes chat to Chapter 1 — `activeChapter` defaults to whole-book (`null`). The old default made the *first* question refuse whenever Chapter 1's chunks were sparse. Chapter selection is now a **toggle** (click the active chapter to return to whole-book).
 - **Files:** `frontend/src/api.js`, `frontend/src/components/ChatPanel.jsx`, `frontend/src/components/UploadPanel.jsx`.
-- **Known pre-existing bug (NOT fixed here):** ingestion assigns most of this test book's chunks the wrong `chapter_number`, so explicitly scoping to Chapters 1–5 returns zero chunks and (correctly) refuses; only Chapter 6 and whole-book retrieval return content. Whole-book chat — the new default — is unaffected. Tracked as an ingestion/chapter-assignment follow-up (Phase 1 code, predates this work).
+- **Note:** this entry originally flagged a chapter `chapter_number` bug as "pre-existing, not fixed." It has since been root-caused (stale legacy collection + dedup) and **fixed** — see the "chapter ingestion" entry above.
 
 ## [Phase 5] — 2026-12-25
 

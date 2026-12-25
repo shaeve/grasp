@@ -22,6 +22,7 @@ from app.settings import get_settings
 from generation import streaming
 from generation.cache import build_request_key, get_cache
 from generation.citation_check import check_citations
+from generation.prose import tidy_prose
 from generation.confidence import build_refusal, confidence_from_chunks
 
 load_dotenv()
@@ -111,14 +112,15 @@ def _enforce_citations(answer_text: str, chunks: list) -> tuple[str, str | None]
     so it reuses the returned warning without the rewrite.
     """
     if not settings.citation_check_enabled or not answer_text:
-        return answer_text, None
+        return tidy_prose(answer_text), None
     result = check_citations(
         answer_text,
         chunks,
         threshold=settings.citation_threshold,
         on_failure=settings.citation_on_failure,
     )
-    return result.answer, result.citation_warning
+    # tidy_prose runs AFTER verification so quote-checking sees the model's raw text.
+    return tidy_prose(result.answer), result.citation_warning
 
 
 class ChatRequest(BaseModel):
@@ -319,8 +321,10 @@ def chat_stream(req: ChatRequest):
                 yield tok
 
         def checker(full: str):
-            captured["answer"] = full
             warning = _enforce_citations(full, chunks)[1]  # warn-only for streaming
+            # Store the tidied answer for history + cache so replays match what
+            # the final frame showed; verification above ran on the raw text.
+            captured["answer"] = tidy_prose(full)
             captured["citation_warning"] = warning
             return warning
 
@@ -329,6 +333,7 @@ def chat_stream(req: ChatRequest):
             citations=citations,
             confidence=confidence,
             citation_checker=checker,
+            finalizer=tidy_prose,
         )
 
         full_answer = captured.get("answer", "")

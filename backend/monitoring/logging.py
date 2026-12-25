@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import logging
 import os
+import sys
 import uuid
 from typing import Any
 
@@ -27,6 +28,18 @@ def configure_logging() -> None:
     global _CONFIGURED
     if _CONFIGURED:
         return
+    # On Windows the console stream defaults to a legacy code page (cp1252), so a
+    # log line carrying non-Latin-1 text — e.g. a U+2011 non-breaking hyphen from
+    # book content ("Halcyon-class") — raises UnicodeEncodeError and takes down the
+    # whole request (seen as a 500 from /quiz/generate). Force UTF-8 with
+    # replacement so logging can never crash a response, whatever the code page.
+    for _stream in (sys.stdout, sys.stderr):
+        _reconfigure = getattr(_stream, "reconfigure", None)
+        if _reconfigure is not None:
+            try:
+                _reconfigure(encoding="utf-8", errors="replace")
+            except (ValueError, OSError):
+                pass
     logging.basicConfig(format="%(message)s", level=logging.INFO)
     renderer: Any = (
         structlog.processors.JSONRenderer()

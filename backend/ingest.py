@@ -124,18 +124,30 @@ class IngestionService:
         full_text, outline = [], []
         para_buf, page_num = [], 1
         PARAS_PER_PAGE = 30
+
+        def _flush() -> None:
+            nonlocal para_buf, page_num
+            if para_buf:
+                full_text.append({"page": page_num, "text": "\n".join(para_buf)})
+                page_num += 1
+                para_buf = []
+
         for para in doc.paragraphs:
             text = para.text or ""
             style = (para.style.name or "").lower() if para.style else ""
             if style.startswith("heading 1") and text.strip():
+                # Start every chapter on a fresh page. Chapter detection records
+                # one page_start per heading, and _assign_chapters gives each page
+                # the LAST chapter whose page_start <= page. Without this flush,
+                # several chapters sharing one 30-paragraph page would all share a
+                # page_start, so every chunk on that page would inherit only the
+                # last of them (the real-world bug on short DOCX handbooks).
+                _flush()
                 outline.append({"title": text.strip(), "page": page_num})
             para_buf.append(text)
             if len(para_buf) >= PARAS_PER_PAGE:
-                full_text.append({"page": page_num, "text": "\n".join(para_buf)})
-                page_num += 1
-                para_buf = []
-        if para_buf:
-            full_text.append({"page": page_num, "text": "\n".join(para_buf)})
+                _flush()
+        _flush()
         return full_text, outline if outline else None
 
     def _parse_txt(self, path: str) -> Tuple[List[Dict], Optional[List[Dict]]]:
