@@ -67,3 +67,16 @@ def test_generate_returns_cached_without_regenerating(client, monkeypatch):
     out = client.post("/notes/generate", json={"book_id": "b"})
     assert out.json()["title"] == "stored"
     assert calls["n"] == 0
+
+
+def test_force_regenerates_even_when_stored(client, monkeypatch):
+    monkeypatch.setattr(main.ingestion, "get_book", lambda b: BOOK)
+    main.store.put_notes("b", {"book_id": "b", "title": "stored"})
+    monkeypatch.setattr(
+        main.notes_engine,
+        "generate_notes",
+        lambda book, fetch: {"book_id": "b", "title": "fresh"},
+    )
+    out = client.post("/notes/generate", json={"book_id": "b", "force": True})
+    assert out.json()["title"] == "fresh"
+    assert main.store.get_notes("b")["title"] == "fresh"

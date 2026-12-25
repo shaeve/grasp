@@ -32,11 +32,11 @@ export default function NotesPanel() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [book?.book_id])
 
-  const runGenerate = async () => {
+  const runGenerate = async (force = false) => {
     setStatus('generating')
     setError('')
     try {
-      const n = await generateNotes({ book_id: book.book_id })
+      const n = await generateNotes({ book_id: book.book_id, force })
       update({ notes: n })
       setStatus('idle')
     } catch (e) {
@@ -92,7 +92,7 @@ export default function NotesPanel() {
             <div className="text-fail text-sm mb-3">Error: {error}</div>
           )}
           <button
-            onClick={runGenerate}
+            onClick={() => runGenerate(false)}
             className="px-4 py-2 bg-accent hover:bg-accent/90 text-white rounded-lg text-sm font-medium"
           >
             Generate notes
@@ -143,7 +143,7 @@ export default function NotesPanel() {
 
         <div className="mt-4">
           <button
-            onClick={runGenerate}
+            onClick={() => runGenerate(true)}
             className="text-xs px-3 py-1.5 rounded bg-surface hover:bg-accent/20 text-texts hover:text-textp border border-bg transition-colors"
           >
             Regenerate

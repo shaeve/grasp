@@ -89,6 +89,21 @@ def test_malformed_reduce_json_yields_empty_glossary(monkeypatch):
     assert env["key_terms"] == []
 
 
+def test_reduce_failure_degrades_not_raises(monkeypatch):
+    """Every section succeeds but the reduce (glossary) call raises -> the note
+    is still returned with an empty glossary + a warning, not thrown away."""
+    def fake(messages, **kw):
+        if _is_reduce(messages):
+            raise RuntimeError("reduce boom")
+        return "## S\n- p"
+    monkeypatch.setattr(ne, "complete", fake)
+    env = NotesEngine().generate_notes(BOOK, _chunks)
+    assert [s["chapter"] for s in env["sections"]] == [1, 2]
+    assert env["hook"] == ""
+    assert env["key_terms"] == []
+    assert env["warnings"]
+
+
 def test_oversized_chunks_are_truncated():
     big = [{"text": "x" * 5000, "metadata": {}} for _ in range(10)]
     formatted = NotesEngine()._format_chunks(big, max_chars=8000)

@@ -151,6 +151,7 @@ class SuggestRequest(BaseModel):
 
 class NotesRequest(BaseModel):
     book_id: str
+    force: bool = False
 
 
 @app.get("/")
@@ -486,7 +487,7 @@ def generate_notes(req: NotesRequest):
     if not book:
         raise HTTPException(404, "Book not found")
     existing = store.get_notes(req.book_id)
-    if existing is not None:
+    if existing is not None and not req.force:
         log.info("notes.cache", hit=True, book_id=req.book_id)
         return existing
     log.info("notes.generate", book_id=req.book_id)

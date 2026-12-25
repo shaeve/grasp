@@ -163,7 +163,12 @@ class NotesEngine:
                 "Notes generation failed: no chapter produced content."
             )
 
-        hook, key_terms = self.synthesize(title, sections)
+        try:
+            hook, key_terms = self.synthesize(title, sections)
+        except Exception as e:  # noqa: BLE001 - a reduce failure must not discard finished sections
+            log.info("notes.reduce_failed", error=str(e))
+            hook, key_terms = "", []
+            warnings.append("Summary and glossary could not be generated.")
         return {
             "book_id": book_id,
             "title": title,
