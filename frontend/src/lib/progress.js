@@ -41,3 +41,27 @@ export function overallMastery(mastery = {}, chapterNumbers = []) {
   const sum = chapterNumbers.reduce((acc, ch) => acc + (mastery[ch] || 0), 0)
   return Math.round(sum / chapterNumbers.length)
 }
+
+// Store a chapter's mastery as the max of old and new, so a worse re-attempt
+// never lowers it. Returns a new progress object.
+export function mergeChapterMastery(progress, chapter, masteryValue) {
+  const prev = progress.mastery?.[chapter] ?? 0
+  return {
+    ...progress,
+    mastery: {
+      ...progress.mastery,
+      [chapter]: Math.max(prev, Math.round(masteryValue))
+    }
+  }
+}
+
+// Award the one-time notes XP for a book, guarded so it is granted once.
+export function grantNotesXp(progress, bookId) {
+  const granted = progress.notesGranted || []
+  if (granted.includes(bookId)) return progress
+  return {
+    ...progress,
+    xp: awardXp(progress.xp, 'notes_generated'),
+    notesGranted: [...granted, bookId]
+  }
+}

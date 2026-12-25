@@ -1,6 +1,11 @@
 import { useState } from 'react'
 import { checkAnswer } from '../api.js'
 import { useApp } from '../context/AppContext.jsx'
+import {
+  computeChapterMastery,
+  mergeChapterMastery,
+  awardXp
+} from '../lib/progress.js'
 
 const TYPE_COLORS = {
   conceptual: 'bg-blue-500/20 text-blue-300',
@@ -15,7 +20,7 @@ const TYPE_BAR = {
 }
 
 export default function QuizPanel() {
-  const { state, update } = useApp()
+  const { state, update, setState } = useApp()
   const [busy, setBusy] = useState({})
 
   if (!state.quiz) {
@@ -70,6 +75,22 @@ export default function QuizPanel() {
         explanation: result.explanation,
         model_answer: result.model_answer,
         chapter_ref: result.chapter_ref
+      })
+      // Gamification: award XP for this verdict, raise this chapter's mastery.
+      setState((s) => {
+        const event =
+          result.verdict === 'correct'
+            ? 'quiz_correct'
+            : result.verdict === 'partial'
+              ? 'quiz_partial'
+              : null
+        let progress = s.progress
+        if (event) progress = { ...progress, xp: awardXp(progress.xp, event) }
+        if (s.quiz) {
+          const m = computeChapterMastery(s.quiz.questions, s.studentAnswers)
+          progress = mergeChapterMastery(progress, s.quiz.chapter, m)
+        }
+        return { ...s, progress }
       })
     } catch (e) {
       setAnswer(q.question_id, { verdict: 'error', explanation: e.message })

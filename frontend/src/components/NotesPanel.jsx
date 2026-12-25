@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react'
 import Prose from './Prose.jsx'
 import { getNotes, generateNotes } from '../api.js'
 import { useApp } from '../context/AppContext.jsx'
+import { grantNotesXp } from '../lib/progress.js'
 
 export default function NotesPanel() {
-  const { state, update } = useApp()
+  const { state, update, setState } = useApp()
   const book = state.book
   const notes =
     state.notes && book && state.notes.book_id === book.book_id ? state.notes : null
@@ -38,6 +39,7 @@ export default function NotesPanel() {
     try {
       const n = await generateNotes({ book_id: book.book_id, force })
       update({ notes: n })
+      setState((s) => ({ ...s, progress: grantNotesXp(s.progress, book.book_id) }))
       setStatus('idle')
     } catch (e) {
       setError(e.message || 'Generation failed')

@@ -11,7 +11,9 @@ const initial = {
   quiz: null,
   notes: null,
   studentAnswers: {},
-  activeTab: 'chat'
+  activeTab: 'chat',
+  surface: 'landing',
+  progress: { mastery: {}, xp: 0, notesGranted: [] }
 }
 
 export function AppProvider({ children }) {
