@@ -15,6 +15,7 @@ from ingestion.service import IngestionServiceV2
 from retrieval.service import RetrievalServiceV2
 from professor import ProfessorService, GROQ_MODEL, SYSTEM_PROMPT_TEMPLATE
 from quiz_engine import QuizEngine
+from notes_engine import NotesEngine
 from evaluator import QuestionEvaluator
 from stores.sqlite_store import SQLiteStore
 from monitoring.logging import RequestIdMiddleware, configure_logging, get_logger
@@ -49,6 +50,7 @@ ingestion = IngestionServiceV2()
 retriever = RetrievalServiceV2()
 professor = ProfessorService()
 quiz_engine = QuizEngine()
+notes_engine = NotesEngine()
 evaluator = QuestionEvaluator()
 
 # Chat sessions + generated quizzes persist in SQLite (survives reload, multi-worker
@@ -145,6 +147,10 @@ class QuizCheckRequest(BaseModel):
 class SuggestRequest(BaseModel):
     book_id: str
     chapter: Optional[int] = None
+
+
+class NotesRequest(BaseModel):
+    book_id: str
 
 
 @app.get("/")
@@ -467,6 +473,36 @@ def suggest(req: SuggestRequest):
         book_summary=book["book_summary"], chunks=chunks, chapter=req.chapter
     )
     return {"suggestions": suggestions}
+
+
+@app.post("/notes/generate")
+def generate_notes(req: NotesRequest):
+    """Generate (or return the stored) comprehensive study notes for a book.
+
+    Notes read every chunk of every chapter (not retrieval top-k) and synthesize
+    them, so this is a longer, multi-call request than /chat.
+    """
+    book = ingestion.get_book(req.book_id)
+    if not book:
+        raise HTTPException(404, "Book not found")
+    existing = store.get_notes(req.book_id)
+    if existing is not None:
+        log.info("notes.cache", hit=True, book_id=req.book_id)
+        return existing
+    log.info("notes.generate", book_id=req.book_id)
+    envelope = notes_engine.generate_notes(
+        book, lambda ch: retriever.get_chapter_chunks(req.book_id, ch)
+    )
+    store.put_notes(req.book_id, envelope)
+    return envelope
+
+
+@app.get("/notes/{book_id}")
+def get_notes(book_id: str):
+    notes = store.get_notes(book_id)
+    if notes is None:
+        raise HTTPException(404, "No notes generated for this book yet")
+    return notes
 
 
 if __name__ == "__main__":
