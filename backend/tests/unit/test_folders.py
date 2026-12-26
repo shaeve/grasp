@@ -1,0 +1,55 @@
+"""Folder storage, retrieval merge, and folder-notes assembly (no `main` import)."""
+from stores.sqlite_store import SQLiteStore
+
+
+# ---- Task 1: folder storage -----------------------------------------------
+
+def test_create_and_list(tmp_path):
+    s = SQLiteStore(db_path=tmp_path / "s.sqlite3")
+    f = s.create_folder("Thermo")
+    assert f["name"] == "Thermo" and f["id"]
+    assert [x["id"] for x in s.list_folders()] == [f["id"]]
+
+
+def test_membership_idempotent_and_get(tmp_path):
+    s = SQLiteStore(db_path=tmp_path / "s.sqlite3")
+    f = s.create_folder("F")
+    s.add_folder_member(f["id"], "b1")
+    s.add_folder_member(f["id"], "b1")
+    s.add_folder_member(f["id"], "b2")
+    assert sorted(s.get_folder(f["id"])["book_ids"]) == ["b1", "b2"]
+    s.remove_folder_member(f["id"], "b1")
+    assert s.get_folder(f["id"])["book_ids"] == ["b2"]
+
+
+def test_get_unknown_folder_is_none(tmp_path):
+    s = SQLiteStore(db_path=tmp_path / "s.sqlite3")
+    assert s.get_folder("nope") is None
+
+
+def test_remove_book_from_all_folders(tmp_path):
+    s = SQLiteStore(db_path=tmp_path / "s.sqlite3")
+    a = s.create_folder("A")
+    b = s.create_folder("B")
+    s.add_folder_member(a["id"], "x")
+    s.add_folder_member(b["id"], "x")
+    s.remove_book_from_all_folders("x")
+    assert s.get_folder(a["id"])["book_ids"] == []
+    assert s.get_folder(b["id"])["book_ids"] == []
+
+
+def test_delete_folder_removes_members_and_notes(tmp_path):
+    s = SQLiteStore(db_path=tmp_path / "s.sqlite3")
+    f = s.create_folder("F")
+    s.add_folder_member(f["id"], "b1")
+    s.put_folder_notes(f["id"], {"ok": 1})
+    s.delete_folder(f["id"])
+    assert s.get_folder(f["id"]) is None
+    assert s.get_folder_notes(f["id"]) is None
+
+
+def test_folder_notes_roundtrip(tmp_path):
+    s = SQLiteStore(db_path=tmp_path / "s.sqlite3")
+    f = s.create_folder("F")
+    s.put_folder_notes(f["id"], {"name": "F", "sources": []})
+    assert s.get_folder_notes(f["id"]) == {"name": "F", "sources": []}

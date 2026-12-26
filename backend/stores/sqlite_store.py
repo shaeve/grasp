@@ -17,6 +17,7 @@ import json
 import os
 import sqlite3
 import time
+import uuid
 from contextlib import closing
 from pathlib import Path
 from typing import Any
@@ -74,6 +75,24 @@ class SQLiteStore:
             conn.execute(
                 "CREATE TABLE IF NOT EXISTS mindmap ("
                 "  book_id    TEXT PRIMARY KEY,"
+                "  payload    TEXT NOT NULL,"
+                "  created_at REAL NOT NULL)"
+            )
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS folders ("
+                "  id         TEXT PRIMARY KEY,"
+                "  name       TEXT NOT NULL,"
+                "  created_at REAL NOT NULL)"
+            )
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS folder_members ("
+                "  folder_id  TEXT NOT NULL,"
+                "  book_id    TEXT NOT NULL,"
+                "  PRIMARY KEY (folder_id, book_id))"
+            )
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS folder_notes ("
+                "  folder_id  TEXT PRIMARY KEY,"
                 "  payload    TEXT NOT NULL,"
                 "  created_at REAL NOT NULL)"
             )
@@ -212,3 +231,102 @@ class SQLiteStore:
                 "DELETE FROM quizzes WHERE quiz_id = ?", [(q,) for q in doomed]
             )
         return len(doomed)
+
+    # ---- folders -----------------------------------------------------------
+    def create_folder(self, name: str) -> dict[str, Any]:
+        """Create a folder and return {id, name, created_at}."""
+        fid = uuid.uuid4().hex[:12]
+        now = time.time()
+        with closing(self._connect()) as conn, conn:
+            conn.execute(
+                "INSERT INTO folders (id, name, created_at) VALUES (?, ?, ?)",
+                (fid, name, now),
+            )
+        return {"id": fid, "name": name, "created_at": now}
+
+    def _folder_book_ids(self, conn: sqlite3.Connection, folder_id: str) -> list[str]:
+        rows = conn.execute(
+            "SELECT book_id FROM folder_members WHERE folder_id = ? ORDER BY rowid",
+            (folder_id,),
+        ).fetchall()
+        return [r[0] for r in rows]
+
+    def folder_book_ids(self, folder_id: str) -> list[str]:
+        """Return the member book ids of a folder (empty if none/unknown)."""
+        with closing(self._connect()) as conn:
+            return self._folder_book_ids(conn, folder_id)
+
+    def list_folders(self) -> list[dict[str, Any]]:
+        """Return all folders (oldest first), each with its member book_ids."""
+        with closing(self._connect()) as conn:
+            rows = conn.execute(
+                "SELECT id, name, created_at FROM folders ORDER BY created_at"
+            ).fetchall()
+            return [
+                {
+                    "id": r[0],
+                    "name": r[1],
+                    "created_at": r[2],
+                    "book_ids": self._folder_book_ids(conn, r[0]),
+                }
+                for r in rows
+            ]
+
+    def get_folder(self, folder_id: str) -> dict[str, Any] | None:
+        """Return {id, name, created_at, book_ids} or None if unknown."""
+        with closing(self._connect()) as conn:
+            row = conn.execute(
+                "SELECT id, name, created_at FROM folders WHERE id = ?", (folder_id,)
+            ).fetchone()
+            if row is None:
+                return None
+            return {
+                "id": row[0],
+                "name": row[1],
+                "created_at": row[2],
+                "book_ids": self._folder_book_ids(conn, folder_id),
+            }
+
+    def add_folder_member(self, folder_id: str, book_id: str) -> None:
+        """Add a source to a folder; adding the same source twice is a no-op."""
+        with closing(self._connect()) as conn, conn:
+            conn.execute(
+                "INSERT OR IGNORE INTO folder_members (folder_id, book_id) VALUES (?, ?)",
+                (folder_id, book_id),
+            )
+
+    def remove_folder_member(self, folder_id: str, book_id: str) -> None:
+        with closing(self._connect()) as conn, conn:
+            conn.execute(
+                "DELETE FROM folder_members WHERE folder_id = ? AND book_id = ?",
+                (folder_id, book_id),
+            )
+
+    def remove_book_from_all_folders(self, book_id: str) -> None:
+        """Drop a source from every folder (called when the source is deleted)."""
+        with closing(self._connect()) as conn, conn:
+            conn.execute("DELETE FROM folder_members WHERE book_id = ?", (book_id,))
+
+    def delete_folder(self, folder_id: str) -> None:
+        """Delete a folder plus its membership and folder-notes (sources untouched)."""
+        with closing(self._connect()) as conn, conn:
+            conn.execute("DELETE FROM folders WHERE id = ?", (folder_id,))
+            conn.execute("DELETE FROM folder_members WHERE folder_id = ?", (folder_id,))
+            conn.execute("DELETE FROM folder_notes WHERE folder_id = ?", (folder_id,))
+
+    def get_folder_notes(self, folder_id: str) -> dict[str, Any] | None:
+        with closing(self._connect()) as conn:
+            row = conn.execute(
+                "SELECT payload FROM folder_notes WHERE folder_id = ?", (folder_id,)
+            ).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def put_folder_notes(self, folder_id: str, payload: dict[str, Any]) -> None:
+        data = json.dumps(payload, default=str)
+        with closing(self._connect()) as conn, conn:
+            conn.execute(
+                "INSERT INTO folder_notes (folder_id, payload, created_at) VALUES (?, ?, ?) "
+                "ON CONFLICT(folder_id) DO UPDATE SET "
+                "payload = excluded.payload, created_at = excluded.created_at",
+                (folder_id, data, time.time()),
+            )
