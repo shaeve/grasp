@@ -19,6 +19,8 @@ from notes_engine import NotesEngine
 from flashcards_engine import FlashcardsEngine
 from mindmap_engine import MindmapEngine
 from folder_notes import build_folder_notes
+import generation.llm as llm
+from generation.providers import list_providers
 from evaluator import QuestionEvaluator
 from stores.sqlite_store import SQLiteStore
 from monitoring.logging import RequestIdMiddleware, configure_logging, get_logger
@@ -62,6 +64,9 @@ evaluator = QuestionEvaluator()
 # safe). Replaces the old process-local SESSIONS / QUIZZES dicts.
 store = SQLiteStore()
 settings = get_settings()
+# Point the LLM choke-point at the persisted provider settings (falls back to
+# the env Groq config when nothing is saved).
+llm.set_settings_store(store)
 
 # Disk-backed generation cache (#9). Keyed by book + feature + model + retrieval
 # config + prompt text + normalised query — history is deliberately NOT in the
@@ -684,6 +689,76 @@ def delete_folder(folder_id: str):
     store.delete_folder(folder_id)
     log.info("folder.deleted", folder_id=folder_id)
     return {"deleted": folder_id}
+
+
+# ---- LLM provider settings -------------------------------------------------
+# A short curated model list per provider; the UI's free-text field covers any
+# model not listed here.
+CURATED_MODELS = {
+    "groq": ["openai/gpt-oss-120b", "llama-3.3-70b-versatile"],
+    "openrouter": ["openai/gpt-4o", "anthropic/claude-3.5-sonnet", "google/gemini-2.0-flash-001"],
+    "openai": ["gpt-4o", "gpt-4o-mini"],
+    "anthropic": ["claude-sonnet-4.5", "claude-opus-4.1", "claude-3.5-haiku"],
+    "gemini": ["gemini-2.0-flash", "gemini-1.5-pro"],
+}
+
+
+class SettingsBody(BaseModel):
+    provider: str
+    model: str
+    api_key: str | None = None
+    base_url: str | None = None
+
+
+def _mask(key: str) -> str:
+    return "…" + key[-4:] if key else ""
+
+
+def _settings_view() -> dict:
+    """Current settings for the UI — never the raw key."""
+    row = store.get_llm_settings() or llm.resolve_llm_config()
+    key = row.get("api_key", "")
+    return {
+        "provider": row.get("provider", "groq"),
+        "model": row.get("model", ""),
+        "base_url": row.get("base_url"),
+        "key_set": bool(key),
+        "key_masked": _mask(key),
+        "providers": list_providers(),
+        "models": CURATED_MODELS,
+    }
+
+
+@app.get("/settings/llm")
+def get_llm_settings():
+    return _settings_view()
+
+
+@app.put("/settings/llm")
+def put_llm_settings(body: SettingsBody):
+    # An omitted/blank api_key keeps the stored key (write-only field).
+    existing = store.get_llm_settings()
+    api_key = body.api_key if body.api_key else (existing or {}).get("api_key", "")
+    store.put_llm_settings(body.provider, body.model, api_key, body.base_url)
+    log.info("settings.llm.updated", provider=body.provider, model=body.model)
+    return _settings_view()
+
+
+@app.post("/settings/llm/test")
+def test_llm_settings(body: SettingsBody):
+    """Run one tiny completion with the given (or stored) config."""
+    existing = store.get_llm_settings() or {}
+    cfg = {
+        "provider": body.provider,
+        "model": body.model,
+        "api_key": body.api_key or existing.get("api_key", ""),
+        "base_url": body.base_url if body.base_url is not None else existing.get("base_url"),
+    }
+    try:
+        llm.complete_once(cfg, [{"role": "user", "content": "ping"}], max_tokens=5)
+        return {"ok": True}
+    except Exception as e:  # noqa: BLE001 - report any failure to the UI
+        return {"ok": False, "error": str(e)}
 
 
 @app.post("/folders/{folder_id}/chat")
