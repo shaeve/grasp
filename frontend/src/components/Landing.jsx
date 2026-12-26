@@ -1,7 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
-import { deleteBook, listBooks, uploadBook } from '../api.js'
+import {
+  createFolder,
+  deleteBook,
+  deleteFolder,
+  listBooks,
+  listFolders,
+  uploadBook
+} from '../api.js'
 import { useApp } from '../context/AppContext.jsx'
 import ChatPanel from './ChatPanel.jsx'
+import FolderCard from './FolderCard.jsx'
 import Library from './Library.jsx'
 
 // The RAG front door: editorial, quirky — "ask whatever, I'll quote the source."
@@ -14,6 +22,8 @@ export default function Landing() {
   const [upStatus, setUpStatus] = useState('')
   const [upErr, setUpErr] = useState('')
   const [library, setLibrary] = useState([])
+  const [folders, setFolders] = useState([])
+  const [newFolder, setNewFolder] = useState('')
 
   const refresh = async () => {
     try {
@@ -24,9 +34,41 @@ export default function Landing() {
     }
   }
 
+  const refreshFolders = async () => {
+    try {
+      setFolders((await listFolders()) || [])
+    } catch {
+      // Backend may be unreachable; the folders row just stays empty.
+    }
+  }
+
   useEffect(() => {
     refresh()
+    refreshFolders()
   }, [])
+
+  const addFolder = async () => {
+    const name = newFolder.trim()
+    if (!name) return
+    try {
+      await createFolder(name)
+      setNewFolder('')
+      await refreshFolders()
+    } catch (e) {
+      setUpErr(e.message)
+    }
+  }
+
+  const openFolder = (folder) => update({ surface: 'folder', activeFolder: folder })
+
+  const removeFolder = async (id) => {
+    try {
+      await deleteFolder(id)
+      await refreshFolders()
+    } catch (e) {
+      setUpErr(e.message)
+    }
+  }
 
   const openBook = (book) => {
     update({
@@ -95,6 +137,46 @@ export default function Landing() {
           answer, with the exact line it came from, or an honest &ldquo;not in
           here.&rdquo;
         </p>
+
+        <div className="mb-8">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="font-pixel text-[10px] text-texts tracking-wider">
+              YOUR FOLDERS
+            </h2>
+            <div className="flex items-center gap-2">
+              <input
+                value={newFolder}
+                onChange={(e) => setNewFolder(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && addFolder()}
+                placeholder="New folder…"
+                className="bg-surface/60 border border-surface rounded px-2 py-1 text-sm text-textp placeholder:text-texts/50 focus:border-accent outline-none w-36"
+              />
+              <button
+                onClick={addFolder}
+                className="text-xs px-3 py-1.5 rounded bg-surface hover:bg-accent/20 text-texts hover:text-textp border border-surface"
+              >
+                + Create
+              </button>
+            </div>
+          </div>
+          {folders.length === 0 ? (
+            <p className="text-sm text-texts/70">
+              Group several sources on one subject, then study and make notes
+              across all of them together.
+            </p>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              {folders.map((f) => (
+                <FolderCard
+                  key={f.id}
+                  folder={f}
+                  onOpen={openFolder}
+                  onDelete={removeFolder}
+                />
+              ))}
+            </div>
+          )}
+        </div>
 
         <Library
           books={library}

@@ -12,6 +12,7 @@ const initial = {
   notes: null,
   flashcards: null,
   mindmap: null,
+  activeFolder: null,
   studentAnswers: {},
   activeTab: 'chat',
   surface: 'landing',

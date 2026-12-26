@@ -146,3 +146,24 @@ export const generateMindmap = (payload) =>
   })
 
 export const getMindmap = (bookId) => jsonFetch('/mindmap/' + bookId)
+
+// ---- folders ---------------------------------------------------------------
+const jsonPost = (url, payload) =>
+  jsonFetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload || {})
+  })
+
+export const createFolder = (name) => jsonPost('/folders', { name })
+export const listFolders = () => jsonFetch('/folders')
+export const getFolder = (id) => jsonFetch('/folders/' + id)
+export const addFolderMember = (id, bookId) =>
+  jsonPost('/folders/' + id + '/members', { book_id: bookId })
+export const removeFolderMember = (id, bookId) =>
+  jsonFetch('/folders/' + id + '/members/' + bookId, { method: 'DELETE' })
+export const deleteFolder = (id) => jsonFetch('/folders/' + id, { method: 'DELETE' })
+export const folderChat = (id, message) => jsonPost('/folders/' + id + '/chat', { message })
+export const generateFolderNotes = (id, force = false) =>
+  jsonPost('/folders/' + id + '/notes/generate', { force })
+export const getFolderNotes = (id) => jsonFetch('/folders/' + id + '/notes')
