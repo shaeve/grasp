@@ -96,6 +96,15 @@ class SQLiteStore:
                 "  payload    TEXT NOT NULL,"
                 "  created_at REAL NOT NULL)"
             )
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS llm_settings ("
+                "  id         INTEGER PRIMARY KEY CHECK (id = 1),"
+                "  provider   TEXT NOT NULL,"
+                "  model      TEXT NOT NULL,"
+                "  api_key    TEXT NOT NULL DEFAULT '',"
+                "  base_url   TEXT,"
+                "  updated_at REAL NOT NULL)"
+            )
 
     # ---- sessions ----------------------------------------------------------
     def get_session(self, session_id: str) -> list[dict[str, Any]]:
@@ -329,4 +338,35 @@ class SQLiteStore:
                 "ON CONFLICT(folder_id) DO UPDATE SET "
                 "payload = excluded.payload, created_at = excluded.created_at",
                 (folder_id, data, time.time()),
+            )
+
+    # ---- LLM settings (single row) -----------------------------------------
+    def get_llm_settings(self) -> dict[str, Any] | None:
+        """Return the stored LLM provider config, or None if never set."""
+        with closing(self._connect()) as conn:
+            row = conn.execute(
+                "SELECT provider, model, api_key, base_url FROM llm_settings WHERE id = 1"
+            ).fetchone()
+        if row is None:
+            return None
+        return {
+            "provider": row[0],
+            "model": row[1],
+            "api_key": row[2],
+            "base_url": row[3],
+        }
+
+    def put_llm_settings(
+        self, provider: str, model: str, api_key: str, base_url: str | None
+    ) -> None:
+        """Upsert the single LLM settings row."""
+        with closing(self._connect()) as conn, conn:
+            conn.execute(
+                "INSERT INTO llm_settings (id, provider, model, api_key, base_url, updated_at) "
+                "VALUES (1, ?, ?, ?, ?, ?) "
+                "ON CONFLICT(id) DO UPDATE SET "
+                "provider = excluded.provider, model = excluded.model, "
+                "api_key = excluded.api_key, base_url = excluded.base_url, "
+                "updated_at = excluded.updated_at",
+                (provider, model, api_key, base_url, time.time()),
             )

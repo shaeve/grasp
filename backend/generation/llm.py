@@ -23,6 +23,31 @@ _API_KEY = os.getenv("GROQ_API_KEY", "")
 
 _client: Groq | None = None
 
+# The settings store is injected by main at startup; when unset (e.g. tests, or
+# before wiring) resolution falls back to the env Groq config so zero-config
+# behaves exactly as before this feature.
+_settings_store: Any | None = None
+
+
+def set_settings_store(store: Any | None) -> None:
+    """Point config resolution at a SQLiteStore (or None for env-only)."""
+    global _settings_store
+    _settings_store = store
+
+
+def resolve_llm_config() -> dict[str, Any]:
+    """Active {provider, model, api_key, base_url}: the stored row, else env Groq."""
+    if _settings_store is not None:
+        row = _settings_store.get_llm_settings()
+        if row is not None:
+            return row
+    return {
+        "provider": "groq",
+        "model": os.getenv("GROQ_MODEL", DEFAULT_MODEL),
+        "api_key": os.getenv("GROQ_API_KEY", ""),
+        "base_url": None,
+    }
+
 
 def get_client() -> Groq | None:
     """Process-wide Groq client singleton, or None when no key is configured."""
