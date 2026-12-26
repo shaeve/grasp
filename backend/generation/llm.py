@@ -14,14 +14,10 @@ import os
 from typing import Any
 
 from dotenv import load_dotenv
-from groq import Groq
 
 load_dotenv()
 
 DEFAULT_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
-_API_KEY = os.getenv("GROQ_API_KEY", "")
-
-_client: Groq | None = None
 
 # The settings store is injected by main at startup; when unset (e.g. tests, or
 # before wiring) resolution falls back to the env Groq config so zero-config
@@ -49,12 +45,46 @@ def resolve_llm_config() -> dict[str, Any]:
     }
 
 
-def get_client() -> Groq | None:
-    """Process-wide Groq client singleton, or None when no key is configured."""
-    global _client
-    if _client is None and _API_KEY:
-        _client = Groq(api_key=_API_KEY)
-    return _client
+def _adapter(cfg: dict[str, Any]) -> tuple[dict[str, Any], str | None]:
+    """Return (provider_entry, base_url) for a config; raise on unknown provider.
+
+    base_url is the config's override when set, else the provider's default.
+    """
+    from generation.providers import PROVIDERS
+
+    entry = PROVIDERS.get(cfg["provider"])
+    if entry is None:
+        raise RuntimeError(f"Unknown LLM provider: {cfg['provider']!r}")
+    base_url = cfg.get("base_url") or entry["base_url"]
+    return entry, base_url
+
+
+def complete_once(
+    cfg: dict[str, Any],
+    messages: list[dict[str, Any]],
+    *,
+    temperature: float = 0.3,
+    max_tokens: int = 1500,
+) -> str:
+    """Blocking completion with an explicit config (bypasses resolution).
+
+    Used by the settings test-connection path. Raises RuntimeError on an empty
+    key or unknown provider; retries once on a transient API error then re-raises.
+    """
+    if not cfg.get("api_key"):
+        raise RuntimeError("No API key configured for this provider.")
+    entry, base_url = _adapter(cfg)
+    last_exc: Exception | None = None
+    for _attempt in range(2):  # initial try + one retry
+        try:
+            return entry["complete"](
+                messages, cfg["model"], cfg["api_key"], base_url,
+                temperature, max_tokens,
+            )
+        except Exception as e:  # noqa: BLE001 - retry any transient API error
+            last_exc = e
+    assert last_exc is not None
+    raise last_exc
 
 
 def complete(
@@ -64,29 +94,27 @@ def complete(
     temperature: float = 0.3,
     max_tokens: int = 1500,
 ) -> str:
-    """Return a completion for `messages`.
+    """Return a completion for `messages` using the active provider config."""
+    cfg = resolve_llm_config()
+    if model:
+        cfg = {**cfg, "model": model}
+    return complete_once(cfg, messages, temperature=temperature, max_tokens=max_tokens)
 
-    Raises RuntimeError if no client is configured. Retries once on an API
-    exception, then re-raises, so a caller gets either a string or a raised
-    error (never a silent partial).
-    """
-    client = get_client()
-    if client is None:
-        raise RuntimeError(
-            "No LLM client configured. Set GROQ_API_KEY in backend/.env"
-        )
-    mdl = model or DEFAULT_MODEL
-    last_exc: Exception | None = None
-    for _attempt in range(2):  # initial try + one retry
-        try:
-            resp = client.chat.completions.create(
-                model=mdl,
-                messages=messages,
-                temperature=temperature,
-                max_tokens=max_tokens,
-            )
-            return resp.choices[0].message.content
-        except Exception as e:  # noqa: BLE001 - retry any transient API error
-            last_exc = e
-    assert last_exc is not None
-    raise last_exc
+
+def stream(
+    messages: list[dict[str, Any]],
+    *,
+    model: str | None = None,
+    temperature: float = 0.3,
+    max_tokens: int = 1500,
+) -> Any:
+    """Yield completion tokens from the active provider (no retry mid-stream)."""
+    cfg = resolve_llm_config()
+    if model:
+        cfg = {**cfg, "model": model}
+    if not cfg.get("api_key"):
+        raise RuntimeError("No API key configured for this provider.")
+    entry, base_url = _adapter(cfg)
+    yield from entry["stream"](
+        messages, cfg["model"], cfg["api_key"], base_url, temperature, max_tokens
+    )
