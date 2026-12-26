@@ -2,13 +2,23 @@
 import os
 from typing import List, Dict, Tuple, Optional
 
-from groq import Groq
 from dotenv import load_dotenv
+
+import generation.llm as llm
 
 load_dotenv()
 
 GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
+
+# Shown when the active provider can't be reached (no key, bad key, API down).
+_NO_LLM = "[No model is configured — set a provider and key in Settings.]"
+
+
+def _llm_error(exc: Exception) -> str:
+    if "api key" in str(exc).lower() or "no api key" in str(exc).lower():
+        return _NO_LLM
+    return f"[The model could not be reached: {exc}]"
 
 MAX_HISTORY_TURNS = 10
 MAX_CONTEXT_TOKENS = 12000  # rough budget for retrieved chunks (proxy via chars)
@@ -55,7 +65,9 @@ colons, parentheses, or separate sentences instead.
 
 class ProfessorService:
     def __init__(self):
-        self.client = Groq(api_key=GROQ_API_KEY) if GROQ_API_KEY else None
+        # Model calls route through generation.llm (provider chosen in Settings);
+        # no own client. `client` kept as None for backward-compat callers.
+        self.client = None
 
     def _build_system_prompt(self, book_summary: Dict) -> str:
         return SYSTEM_PROMPT_TEMPLATE.format(
@@ -88,17 +100,14 @@ class ProfessorService:
         return "\n\n---\n\n".join(sections)
 
     def _summarize_history(self, history: List[Dict]) -> str:
-        if not self.client or not history:
+        if not history:
             return ""
         joined = "\n\n".join(
             f"{m['role'].upper()}: {m['content'][:1000]}" for m in history
         )
         try:
-            msg = self.client.chat.completions.create(
-                model=GROQ_MODEL,
-                max_tokens=400,
-                temperature=0.0,
-                messages=[
+            return llm.complete(
+                [
                     {
                         "role": "user",
                         "content": (
@@ -108,8 +117,9 @@ class ProfessorService:
                         ),
                     }
                 ],
+                max_tokens=400,
+                temperature=0.0,
             )
-            return msg.choices[0].message.content
         except Exception:
             return ""
 
@@ -187,27 +197,18 @@ class ProfessorService:
         question: str,
         history: List[Dict],
     ) -> Tuple[str, List[Dict], List[Dict]]:
-        if not self.client:
-            return (
-                "[Groq API key not configured. Set GROQ_API_KEY in backend/.env]",
-                [],
-                history,
-            )
-
         system_prompt, messages, user_turn = self.assemble_context(
             book_summary, chunks, question, history
         )
 
         try:
-            msg = self.client.chat.completions.create(
-                model=GROQ_MODEL,
+            answer_text = llm.complete(
+                [{"role": "system", "content": system_prompt}] + messages,
                 max_tokens=1500,
                 temperature=0.3,
-                messages=[{"role": "system", "content": system_prompt}] + messages,
             )
-            answer_text = msg.choices[0].message.content
         except Exception as e:
-            return (f"[Error calling Claude: {e}]", [], history)
+            return (_llm_error(e), [], history)
 
         citations = self.build_citations(chunks)
         new_history = list(history) + [
@@ -223,23 +224,14 @@ class ProfessorService:
         error it yields a single bracketed error string, so the caller always
         gets a terminating generator (never a raised exception mid-stream).
         """
-        if not self.client:
-            yield "[Groq API key not configured. Set GROQ_API_KEY in backend/.env]"
-            return
         try:
-            stream = self.client.chat.completions.create(
-                model=GROQ_MODEL,
+            yield from llm.stream(
+                [{"role": "system", "content": system_prompt}] + messages,
                 max_tokens=1500,
                 temperature=0.3,
-                messages=[{"role": "system", "content": system_prompt}] + messages,
-                stream=True,
             )
-            for chunk in stream:
-                delta = chunk.choices[0].delta.content
-                if delta:
-                    yield delta
         except Exception as e:
-            yield f"[Error calling Claude: {e}]"
+            yield _llm_error(e)
 
     def suggest_starters(
         self,

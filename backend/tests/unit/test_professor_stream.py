@@ -1,55 +1,22 @@
-"""Unit tests for ProfessorService.stream_tokens with a mocked Groq stream.
+"""Unit tests for ProfessorService.stream_tokens over the provider layer.
 
-professor.py imports only `groq` and `dotenv`; we stub `groq` so the module
-imports without the heavy backend stack, then drive `stream_tokens` with a fake
-streaming client. Frame-level ordering is covered by test_streaming.py.
+stream_tokens now delegates to generation.llm.stream (provider chosen in
+Settings); these drive it by monkeypatching that. None-skipping lives in the
+adapters now, so it is covered in test_providers, not here. Frame-level
+ordering is covered by test_streaming.py.
 """
-
-import sys
-import types
-
-# Stub `groq` before importing professor (no-op if the real package is present;
-# we override the client on the instance either way).
-_groq_stub = types.ModuleType("groq")
-_groq_stub.Groq = lambda *a, **k: None  # type: ignore[attr-defined]
-sys.modules.setdefault("groq", _groq_stub)
-
-import professor  # noqa: E402
+import professor
 
 
-def _chunk(content):
-    delta = types.SimpleNamespace(content=content)
-    return types.SimpleNamespace(choices=[types.SimpleNamespace(delta=delta)])
+def _service():
+    return professor.ProfessorService()
 
 
-class _FakeCompletions:
-    def __init__(self, deltas, raise_exc=None):
-        self._deltas = deltas
-        self._raise = raise_exc
-
-    def create(self, **kwargs):
-        assert kwargs.get("stream") is True
-        if self._raise is not None:
-            raise self._raise
-        # A None delta (e.g. the final role/stop chunk) must be skipped.
-        return iter([_chunk(d) for d in self._deltas])
-
-
-class _FakeClient:
-    def __init__(self, deltas, raise_exc=None):
-        self.chat = types.SimpleNamespace(
-            completions=_FakeCompletions(deltas, raise_exc)
-        )
-
-
-def _service(client):
-    svc = professor.ProfessorService()
-    svc.client = client
-    return svc
-
-
-def test_stream_tokens_yields_content_and_skips_none():
-    svc = _service(_FakeClient(["The ", "trench ", None, "is deep."]))
+def test_stream_tokens_passes_through_tokens(monkeypatch):
+    monkeypatch.setattr(
+        professor.llm, "stream", lambda messages, **k: iter(["The ", "trench ", "is deep."])
+    )
+    svc = _service()
     assert list(svc.stream_tokens("sys", [{"role": "user", "content": "q"}])) == [
         "The ",
         "trench ",
@@ -57,22 +24,28 @@ def test_stream_tokens_yields_content_and_skips_none():
     ]
 
 
-def test_stream_tokens_no_client_yields_config_message():
-    svc = _service(None)
+def test_stream_tokens_no_config_yields_settings_message(monkeypatch):
+    def no_key(*a, **k):
+        raise RuntimeError("No API key configured for this provider.")
+
+    monkeypatch.setattr(professor.llm, "stream", no_key)
+    svc = _service()
     out = list(svc.stream_tokens("sys", []))
-    assert len(out) == 1
-    assert "GROQ_API_KEY" in out[0]
+    assert len(out) == 1 and "Settings" in out[0]
 
 
-def test_stream_tokens_api_error_yields_single_error_token():
-    svc = _service(_FakeClient([], raise_exc=RuntimeError("boom")))
+def test_stream_tokens_api_error_yields_single_error_token(monkeypatch):
+    def boom(*a, **k):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(professor.llm, "stream", boom)
+    svc = _service()
     out = list(svc.stream_tokens("sys", []))
-    assert len(out) == 1
-    assert out[0].startswith("[Error calling Claude:")
+    assert len(out) == 1 and out[0].startswith("[") and "boom" in out[0]
 
 
 def test_assemble_context_and_build_citations_shapes():
-    svc = _service(None)
+    svc = _service()
     chunks = [
         {"text": "alpha",
          "metadata": {"chapter_number": 1, "chapter_title": "A", "page_number": 3}},
