@@ -49,6 +49,19 @@ def test_connect_under_two_concepts_returns_empty():
     assert eng.connect("B", [{"id": "a", "label": "A", "chapter": 1}]) == []
 
 
+def test_extract_and_connect_request_a_generous_token_budget():
+    """Reasoning models spend the budget on hidden reasoning before content; a
+    tight max_tokens returns an empty string and silently drops concepts/edges.
+    Pin a floor so the budget can't regress (found in live smoke)."""
+    seen = []
+    eng = MindmapEngine(
+        completion=lambda messages, **k: seen.append(k.get("max_tokens")) or "[]"
+    )
+    eng.extract_concepts("B", 1, "A", [{"text": "x"}], k=4)
+    eng.connect("B", [{"id": "a", "label": "A", "chapter": 1}, {"id": "b", "label": "B", "chapter": 1}])
+    assert all(mt is not None and mt >= 1200 for mt in seen), seen
+
+
 def test_generate_builds_graph():
     def fn(content):
         return (

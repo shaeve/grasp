@@ -77,8 +77,11 @@ class MindmapEngine:
             f"SOURCE:\n{source}\n\nJSON array:"
         )
         try:
+            # Budget generously: reasoning models (e.g. gpt-oss) spend tokens on
+            # hidden reasoning before any content, so a tight cap returns an empty
+            # string and the chapter silently contributes no concepts.
             raw = self._complete(
-                [{"role": "user", "content": prompt}], temperature=0.2, max_tokens=500
+                [{"role": "user", "content": prompt}], temperature=0.2, max_tokens=1200
             )
         except Exception as exc:  # noqa: BLE001
             log.info("mindmap.extract_failed", chapter=chapter, error=str(exc))
@@ -115,8 +118,11 @@ class MindmapEngine:
             f"CONCEPTS:\n{listing}\n\nJSON array:"
         )
         try:
+            # Connecting ~24 concepts is a heavy reasoning task; a tight token cap
+            # lets the model's hidden reasoning consume the whole budget and return
+            # empty content, yielding a map with no edges. Budget for it.
             raw = self._complete(
-                [{"role": "user", "content": prompt}], temperature=0.2, max_tokens=800
+                [{"role": "user", "content": prompt}], temperature=0.2, max_tokens=2500
             )
         except Exception as exc:  # noqa: BLE001
             log.info("mindmap.connect_failed", error=str(exc))
