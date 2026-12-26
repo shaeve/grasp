@@ -107,3 +107,20 @@ def test_build_folder_notes_includes_each_source_and_warns_on_empty():
 def test_build_folder_notes_empty_folder():
     out = build_folder_notes("F", [], _notes_stub)
     assert out == {"name": "F", "sources": [], "warnings": []}
+
+
+def test_build_folder_notes_survives_a_raising_source():
+    """A source whose note generation raises is skipped with a warning, not a crash."""
+    books = [
+        {"book_id": "ok", "book_summary": {"title": "OK"}},
+        {"book_id": "boom", "book_summary": {"title": "Boom"}},
+    ]
+
+    def make(book):
+        if book["book_id"] == "boom":
+            raise RuntimeError("all chapters failed")
+        return {"sections": [{"chapter": 1, "markdown": "## x"}], "key_terms": [], "hook": ""}
+
+    out = build_folder_notes("F", books, make)
+    assert [s["title"] for s in out["sources"]] == ["OK"]
+    assert any("Boom" in w for w in out["warnings"])

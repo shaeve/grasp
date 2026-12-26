@@ -20,7 +20,14 @@ def build_folder_notes(
     warnings: list[str] = []
     for book in books:
         title = (book.get("book_summary") or {}).get("title", "Untitled")
-        env = make_book_notes(book)
+        try:
+            env = make_book_notes(book)
+        except Exception:
+            # A source whose note generation fails entirely (e.g. every chapter
+            # failed) is skipped with a warning — one bad source never sinks the
+            # whole folder doc.
+            warnings.append(f"No notes could be generated for {title}.")
+            continue
         if env.get("sections"):
             sources.append(
                 {
