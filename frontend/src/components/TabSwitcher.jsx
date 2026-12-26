@@ -5,6 +5,7 @@ const TABS = [
   { key: 'notes', label: 'Notes' },
   { key: 'quiz', label: 'Quiz' },
   { key: 'flashcards', label: 'Flashcards' },
+  { key: 'mindmap', label: 'Mindmap' },
   { key: 'eval', label: 'Evaluation Report' }
 ]
 
