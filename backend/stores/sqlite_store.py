@@ -63,6 +63,14 @@ class SQLiteStore:
                 "  payload    TEXT NOT NULL,"
                 "  created_at REAL NOT NULL)"
             )
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS flashcards ("
+                "  book_id    TEXT NOT NULL,"
+                "  chapter    INTEGER NOT NULL,"
+                "  payload    TEXT NOT NULL,"
+                "  created_at REAL NOT NULL,"
+                "  PRIMARY KEY (book_id, chapter))"
+            )
 
     # ---- sessions ----------------------------------------------------------
     def get_session(self, session_id: str) -> list[dict[str, Any]]:
@@ -125,6 +133,37 @@ class SQLiteStore:
         """Remove the stored notes for `book_id` (no-op if absent)."""
         with closing(self._connect()) as conn, conn:
             conn.execute("DELETE FROM notes WHERE book_id = ?", (book_id,))
+
+    # ---- flashcards --------------------------------------------------------
+    def get_flashcards(self, book_id: str, chapter: int) -> list[Any] | None:
+        """Return the stored card list for a (book, chapter), or None if absent."""
+        with closing(self._connect()) as conn:
+            row = conn.execute(
+                "SELECT payload FROM flashcards WHERE book_id = ? AND chapter = ?",
+                (book_id, chapter),
+            ).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def put_flashcards(
+        self, book_id: str, chapter: int, cards: list[Any]
+    ) -> None:
+        data = json.dumps(cards, default=str)
+        with closing(self._connect()) as conn, conn:
+            conn.execute(
+                "INSERT INTO flashcards (book_id, chapter, payload, created_at) "
+                "VALUES (?, ?, ?, ?) "
+                "ON CONFLICT(book_id, chapter) DO UPDATE SET "
+                "payload = excluded.payload, created_at = excluded.created_at",
+                (book_id, chapter, data, time.time()),
+            )
+
+    def delete_flashcards_for_book(self, book_id: str) -> int:
+        """Delete every chapter deck for `book_id`; return the number removed."""
+        with closing(self._connect()) as conn, conn:
+            cur = conn.execute(
+                "DELETE FROM flashcards WHERE book_id = ?", (book_id,)
+            )
+            return cur.rowcount
 
     def delete_quizzes_for_book(self, book_id: str) -> int:
         """Delete every quiz whose payload belongs to `book_id`; return the count.
