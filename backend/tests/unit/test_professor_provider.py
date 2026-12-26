@@ -41,3 +41,22 @@ def test_stream_tokens_degrades_on_error(monkeypatch):
 def test_no_own_groq_client():
     p = prof_mod.ProfessorService()
     assert not hasattr(p, "client") or p.client is None
+
+
+def test_suggest_starters_routes_through_llm(monkeypatch):
+    monkeypatch.setattr(
+        prof_mod.llm, "complete", lambda messages, **k: "What is X?\nWhy Y?\nHow Z?"
+    )
+    p = prof_mod.ProfessorService()
+    qs = p.suggest_starters({"title": "B"}, [{"text": "c", "metadata": {}}])
+    assert qs == ["What is X?", "Why Y?", "How Z?"]
+
+
+def test_suggest_starters_falls_back_on_error(monkeypatch):
+    def boom(*a, **k):
+        raise RuntimeError("no key")
+
+    monkeypatch.setattr(prof_mod.llm, "complete", boom)
+    p = prof_mod.ProfessorService()
+    qs = p.suggest_starters({"title": "B"}, [])
+    assert len(qs) == 3 and all("?" in q for q in qs)  # static fallback

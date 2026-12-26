@@ -244,8 +244,6 @@ class ProfessorService:
             "Which concept does the author spend the most time developing?",
             "How does this chapter connect to earlier material?",
         ]
-        if not self.client:
-            return fallback
         ctx = self._format_chunks(chunks[:4])
         scope = f"Chapter {chapter}" if chapter else "the book overall"
         prompt = (
@@ -255,15 +253,14 @@ class ProfessorService:
             f"Excerpts:\n{ctx}"
         )
         try:
-            msg = self.client.chat.completions.create(
-                model=GROQ_MODEL,
+            content = llm.complete(
+                [{"role": "user", "content": prompt}],
                 max_tokens=300,
                 temperature=0.7,
-                messages=[{"role": "user", "content": prompt}],
             )
             lines = [
                 l.strip(" -•\t").strip()
-                for l in msg.choices[0].message.content.split("\n")
+                for l in content.split("\n")
                 if l.strip()
             ]
             qs = [l for l in lines if "?" in l][:3]
