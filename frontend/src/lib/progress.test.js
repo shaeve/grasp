@@ -1,10 +1,26 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, test } from 'vitest'
 import {
   computeChapterMastery,
   levelForXp,
   awardXp,
-  overallMastery
+  overallMastery,
+  grantFlashcardsXp
 } from './progress.js'
+
+describe('grantFlashcardsXp', () => {
+  test('awards once per book:chapter, never touches mastery', () => {
+    const p0 = { mastery: { 1: 40 }, xp: 10, flashcardsGranted: [] }
+    const p1 = grantFlashcardsXp(p0, 'bk', 2)
+    expect(p1.xp).toBe(25)
+    expect(p1.mastery).toEqual({ 1: 40 })
+    expect(grantFlashcardsXp(p1, 'bk', 2).xp).toBe(25) // same deck: no re-award
+    expect(grantFlashcardsXp(p1, 'bk', 3).xp).toBe(40) // other chapter: awards
+  })
+
+  test('tolerates missing flashcardsGranted', () => {
+    expect(grantFlashcardsXp({ xp: 0 }, 'bk', 1).xp).toBe(15)
+  })
+})
 
 describe('computeChapterMastery', () => {
   it('weights correct=1, partial=0.5, else 0, over total', () => {

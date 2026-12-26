@@ -3,7 +3,12 @@
 // — no decorative numbers — and every returned number is rounded.
 
 const VERDICT_WEIGHT = { correct: 1, partial: 0.5, incorrect: 0, error: 0 }
-const XP_EVENT = { quiz_correct: 10, quiz_partial: 5, notes_generated: 50 }
+const XP_EVENT = {
+  quiz_correct: 10,
+  quiz_partial: 5,
+  notes_generated: 50,
+  flashcards_reviewed: 15
+}
 
 // XP at which a given level starts: level L begins at 50*L*(L-1) -> 0,100,300,600,1000...
 const levelStartXp = (level) => 50 * level * (level - 1)
@@ -63,5 +68,18 @@ export function grantNotesXp(progress, bookId) {
     ...progress,
     xp: awardXp(progress.xp, 'notes_generated'),
     notesGranted: [...granted, bookId]
+  }
+}
+
+// Award the one-time flashcards XP for a (book, chapter) deck, granted once.
+// Only touches xp + flashcardsGranted — mastery stays quiz-driven.
+export function grantFlashcardsXp(progress, bookId, chapter) {
+  const key = `${bookId}:${chapter}`
+  const granted = progress.flashcardsGranted || []
+  if (granted.includes(key)) return progress
+  return {
+    ...progress,
+    xp: awardXp(progress.xp, 'flashcards_reviewed'),
+    flashcardsGranted: [...granted, key]
   }
 }

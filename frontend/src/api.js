@@ -127,3 +127,13 @@ export const generateNotes = (payload) =>
   })
 
 export const getNotes = (bookId) => jsonFetch('/notes/' + bookId)
+
+export const generateFlashcards = (payload) =>
+  jsonFetch('/flashcards/generate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  })
+
+export const getFlashcards = (bookId, chapter) =>
+  jsonFetch('/flashcards/' + bookId + '/' + chapter)
