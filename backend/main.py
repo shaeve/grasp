@@ -17,6 +17,7 @@ from professor import ProfessorService, GROQ_MODEL, SYSTEM_PROMPT_TEMPLATE
 from quiz_engine import QuizEngine
 from notes_engine import NotesEngine
 from flashcards_engine import FlashcardsEngine
+from mindmap_engine import MindmapEngine
 from evaluator import QuestionEvaluator
 from stores.sqlite_store import SQLiteStore
 from monitoring.logging import RequestIdMiddleware, configure_logging, get_logger
@@ -53,6 +54,7 @@ professor = ProfessorService()
 quiz_engine = QuizEngine()
 notes_engine = NotesEngine()
 flashcards_engine = FlashcardsEngine()
+mindmap_engine = MindmapEngine()
 evaluator = QuestionEvaluator()
 
 # Chat sessions + generated quizzes persist in SQLite (survives reload, multi-worker
@@ -163,6 +165,11 @@ class FlashcardsRequest(BaseModel):
     force: bool = False
 
 
+class MindmapRequest(BaseModel):
+    book_id: str
+    force: bool = False
+
+
 @app.get("/")
 def root():
     return {"name": "Book Professor API", "status": "ok"}
@@ -211,6 +218,7 @@ def delete_book(book_id: str):
     store.delete_notes(book_id)
     store.delete_quizzes_for_book(book_id)
     store.delete_flashcards_for_book(book_id)
+    store.delete_mindmap_for_book(book_id)
     log.info("book.deleted", book_id=book_id)
     return {"deleted": book_id}
 
@@ -574,6 +582,32 @@ def get_flashcards(book_id: str, chapter: int):
     if cards is None:
         raise HTTPException(404, "No flashcards generated for this chapter yet")
     return {"book_id": book_id, "chapter": chapter, "cards": cards}
+
+
+@app.post("/mindmap/generate")
+def generate_mindmap(req: MindmapRequest):
+    """Generate (or return the stored) whole-source concept map."""
+    book = ingestion.get_book(req.book_id)
+    if not book:
+        raise HTTPException(404, "Book not found")
+    existing = store.get_mindmap(req.book_id)
+    if existing is not None and not req.force:
+        log.info("mindmap.cache", hit=True, book_id=req.book_id)
+        return existing
+    log.info("mindmap.generate", book_id=req.book_id)
+    graph = mindmap_engine.generate(
+        book, lambda ch: retriever.get_chapter_chunks(req.book_id, ch)
+    )
+    store.put_mindmap(req.book_id, graph)
+    return graph
+
+
+@app.get("/mindmap/{book_id}")
+def get_mindmap(book_id: str):
+    graph = store.get_mindmap(book_id)
+    if graph is None:
+        raise HTTPException(404, "No mindmap generated for this book yet")
+    return graph
 
 
 if __name__ == "__main__":
