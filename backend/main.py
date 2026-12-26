@@ -685,6 +685,37 @@ def delete_folder(folder_id: str):
     return {"deleted": folder_id}
 
 
+@app.post("/folders/{folder_id}/chat")
+def folder_chat(folder_id: str, req: FolderChatRequest):
+    """Answer a question across every source in the folder, cited by source."""
+    folder = store.get_folder(folder_id)
+    if folder is None:
+        raise HTTPException(404, "Folder not found")
+    book_ids = folder["book_ids"]
+    if not book_ids:
+        return {
+            "answer": "This folder has no sources yet. Add a source to ask across it.",
+            "citations": [],
+            "confidence": 0.0,
+        }
+    chunks = retriever.query_folder(book_ids, req.message, k=8)
+    confidence, _ = _confidence_gate(chunks)
+    answer_text, citations, _hist = professor.answer(
+        book_summary={"title": folder["name"], "domain": ""},
+        chunks=chunks,
+        question=req.message,
+        history=[],
+    )
+    final_answer, citation_warning = _enforce_citations(answer_text, chunks)
+    log.info("folder.chat", folder_id=folder_id, sources=len(book_ids))
+    return {
+        "answer": final_answer,
+        "citations": citations,
+        "citation_warning": citation_warning,
+        "confidence": confidence,
+    }
+
+
 if __name__ == "__main__":
     import uvicorn
 

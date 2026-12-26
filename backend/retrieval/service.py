@@ -131,6 +131,30 @@ class RetrievalServiceV2:
         return [h.as_chunk() for h in results]
 
     # ---- passthroughs used by /quiz and /suggest-questions -----------------
+    def query_folder(
+        self, book_ids: list[str], query: str, k: int | None = None
+    ) -> list[dict[str, Any]]:
+        """Query every member source and round-robin merge their hits.
+
+        Each member's hybrid pipeline (rerank/MMR included) runs via `query`, so
+        each list is already quality-ordered; interleaving one-per-source keeps
+        every member represented in the folder-level context. Capped at `k`.
+        """
+        final_k = k or self.settings.final_k
+        if not book_ids:
+            return []
+        per_book = [self.query(bid, query, k=final_k) for bid in book_ids]
+        merged: list[dict[str, Any]] = []
+        depth = 0
+        while len(merged) < final_k and any(depth < len(p) for p in per_book):
+            for p in per_book:
+                if depth < len(p):
+                    merged.append(p[depth])
+                    if len(merged) >= final_k:
+                        break
+            depth += 1
+        return merged
+
     def get_chapter_chunks(self, book_id: str, chapter: int) -> list[dict[str, Any]]:
         collection = resolve_collection(self.client, book_id)
         if collection is None:

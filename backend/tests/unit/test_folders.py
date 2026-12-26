@@ -53,3 +53,27 @@ def test_folder_notes_roundtrip(tmp_path):
     f = s.create_folder("F")
     s.put_folder_notes(f["id"], {"name": "F", "sources": []})
     assert s.get_folder_notes(f["id"]) == {"name": "F", "sources": []}
+
+
+# ---- Task 3: folder retrieval merge ---------------------------------------
+
+def test_query_folder_merges_members(monkeypatch):
+    from retrieval.service import RetrievalServiceV2
+
+    svc = RetrievalServiceV2.__new__(RetrievalServiceV2)
+    svc.settings = type("S", (), {"final_k": 8, "rerank_enabled": False})()
+
+    def fake_query(book_id, query, k=None, **kw):
+        return [{"text": book_id, "metadata": {"book_title": book_id}}]
+
+    monkeypatch.setattr(svc, "query", fake_query)
+    out = svc.query_folder(["a", "b"], "q", k=8)
+    assert {c["text"] for c in out} == {"a", "b"}
+
+
+def test_query_folder_empty_members():
+    from retrieval.service import RetrievalServiceV2
+
+    svc = RetrievalServiceV2.__new__(RetrievalServiceV2)
+    svc.settings = type("S", (), {"final_k": 8, "rerank_enabled": False})()
+    assert svc.query_folder([], "q", k=8) == []

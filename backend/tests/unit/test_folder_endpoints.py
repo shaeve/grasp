@@ -59,3 +59,30 @@ def test_delete_book_removes_from_folders(client, monkeypatch):
     main.ingestion.legacy.books_meta["delme"] = {"book_id": "delme", "collection": "none"}
     client.delete("/book/delme")
     assert client.get(f"/folders/{fid}").json()["book_ids"] == []
+
+
+# ---- Task 3: folder chat ---------------------------------------------------
+
+def test_folder_chat_unknown_404(client):
+    assert client.post("/folders/nope/chat", json={"message": "hi"}).status_code == 404
+
+
+def test_folder_chat_empty_folder(client):
+    fid = client.post("/folders", json={"name": "F"}).json()["id"]
+    r = client.post(f"/folders/{fid}/chat", json={"message": "hi"})
+    assert r.status_code == 200 and r.json()["citations"] == []
+
+
+def test_folder_chat_answers(client, monkeypatch):
+    fid = client.post("/folders", json={"name": "F"}).json()["id"]
+    main.store.add_folder_member(fid, "b1")
+    monkeypatch.setattr(
+        main.retriever, "query_folder",
+        lambda ids, q, k=8: [{"text": "x", "metadata": {"book_title": "B1"}}],
+    )
+    monkeypatch.setattr(
+        main.professor, "answer",
+        lambda **k: ("ANS [Source: B1]", [{"source": "B1"}], []),
+    )
+    r = client.post(f"/folders/{fid}/chat", json={"message": "hi"})
+    assert r.status_code == 200 and r.json()["answer"]
