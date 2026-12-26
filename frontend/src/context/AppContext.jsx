@@ -10,10 +10,11 @@ const initial = {
   chat: { messages: [], sessionId: null },
   quiz: null,
   notes: null,
+  flashcards: null,
   studentAnswers: {},
   activeTab: 'chat',
   surface: 'landing',
-  progress: { mastery: {}, xp: 0, notesGranted: [] }
+  progress: { mastery: {}, xp: 0, notesGranted: [], flashcardsGranted: [] }
 }
 
 export function AppProvider({ children }) {

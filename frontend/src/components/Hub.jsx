@@ -1,10 +1,11 @@
 import { useApp } from '../context/AppContext.jsx'
-import { generateQuiz } from '../api.js'
+import { generateQuiz, generateFlashcards } from '../api.js'
 import { levelForXp, overallMastery } from '../lib/progress.js'
 import TabSwitcher from './TabSwitcher.jsx'
 import ChatPanel from './ChatPanel.jsx'
 import NotesPanel from './NotesPanel.jsx'
 import QuizPanel from './QuizPanel.jsx'
+import FlashcardsPanel from './FlashcardsPanel.jsx'
 import EvaluationReport from './EvaluationReport.jsx'
 
 // The gamified study hub: real mastery/XP (from quiz + notes activity) shown in
@@ -30,6 +31,20 @@ export default function Hub() {
       update({ quiz, studentAnswers: {} })
     } catch (e) {
       update({ quiz: { status: 'error', error: e.message, chapter: n } })
+    }
+  }
+
+  const runFlashcards = async (n) => {
+    update({
+      activeChapter: n,
+      activeTab: 'flashcards',
+      flashcards: { status: 'generating', chapter: n }
+    })
+    try {
+      const deck = await generateFlashcards({ book_id: book.book_id, chapter: n })
+      update({ flashcards: { ...deck, status: 'ready' } })
+    } catch (e) {
+      update({ flashcards: { status: 'error', error: e.message, chapter: n } })
     }
   }
 
@@ -109,12 +124,20 @@ export default function Hub() {
                         />
                       </div>
                     </button>
-                    <button
-                      onClick={() => runQuiz(ch.number)}
-                      className="mt-1 w-full font-pixel text-[7px] text-texts hover:text-textp py-1 rounded bg-bg/50 opacity-0 group-hover:opacity-100 transition-opacity"
-                    >
-                      TAKE QUIZ →
-                    </button>
+                    <div className="mt-1 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <button
+                        onClick={() => runQuiz(ch.number)}
+                        className="flex-1 font-pixel text-[7px] text-texts hover:text-textp py-1 rounded bg-bg/50"
+                      >
+                        QUIZ →
+                      </button>
+                      <button
+                        onClick={() => runFlashcards(ch.number)}
+                        className="flex-1 font-pixel text-[7px] text-texts hover:text-textp py-1 rounded bg-bg/50"
+                      >
+                        CARDS →
+                      </button>
+                    </div>
                   </li>
                 )
               })}
@@ -128,6 +151,7 @@ export default function Hub() {
             {state.activeTab === 'chat' && <ChatPanel />}
             {state.activeTab === 'notes' && <NotesPanel />}
             {state.activeTab === 'quiz' && <QuizPanel />}
+            {state.activeTab === 'flashcards' && <FlashcardsPanel />}
             {state.activeTab === 'eval' && <EvaluationReport />}
           </div>
         </main>
