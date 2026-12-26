@@ -71,6 +71,12 @@ class SQLiteStore:
                 "  created_at REAL NOT NULL,"
                 "  PRIMARY KEY (book_id, chapter))"
             )
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS mindmap ("
+                "  book_id    TEXT PRIMARY KEY,"
+                "  payload    TEXT NOT NULL,"
+                "  created_at REAL NOT NULL)"
+            )
 
     # ---- sessions ----------------------------------------------------------
     def get_session(self, session_id: str) -> list[dict[str, Any]]:
@@ -163,6 +169,31 @@ class SQLiteStore:
             cur = conn.execute(
                 "DELETE FROM flashcards WHERE book_id = ?", (book_id,)
             )
+            return cur.rowcount
+
+    # ---- mindmap -----------------------------------------------------------
+    def get_mindmap(self, book_id: str) -> dict[str, Any] | None:
+        """Return the stored mindmap graph for `book_id`, or None if absent."""
+        with closing(self._connect()) as conn:
+            row = conn.execute(
+                "SELECT payload FROM mindmap WHERE book_id = ?", (book_id,)
+            ).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def put_mindmap(self, book_id: str, graph: dict[str, Any]) -> None:
+        data = json.dumps(graph, default=str)
+        with closing(self._connect()) as conn, conn:
+            conn.execute(
+                "INSERT INTO mindmap (book_id, payload, created_at) VALUES (?, ?, ?) "
+                "ON CONFLICT(book_id) DO UPDATE SET "
+                "payload = excluded.payload, created_at = excluded.created_at",
+                (book_id, data, time.time()),
+            )
+
+    def delete_mindmap_for_book(self, book_id: str) -> int:
+        """Delete the mindmap for `book_id`; return the number removed."""
+        with closing(self._connect()) as conn, conn:
+            cur = conn.execute("DELETE FROM mindmap WHERE book_id = ?", (book_id,))
             return cur.rowcount
 
     def delete_quizzes_for_book(self, book_id: str) -> int:
