@@ -16,6 +16,7 @@ from retrieval.service import RetrievalServiceV2
 from professor import ProfessorService, GROQ_MODEL, SYSTEM_PROMPT_TEMPLATE
 from quiz_engine import QuizEngine
 from notes_engine import NotesEngine
+from flashcards_engine import FlashcardsEngine
 from evaluator import QuestionEvaluator
 from stores.sqlite_store import SQLiteStore
 from monitoring.logging import RequestIdMiddleware, configure_logging, get_logger
@@ -51,6 +52,7 @@ retriever = RetrievalServiceV2()
 professor = ProfessorService()
 quiz_engine = QuizEngine()
 notes_engine = NotesEngine()
+flashcards_engine = FlashcardsEngine()
 evaluator = QuestionEvaluator()
 
 # Chat sessions + generated quizzes persist in SQLite (survives reload, multi-worker
@@ -154,6 +156,13 @@ class NotesRequest(BaseModel):
     force: bool = False
 
 
+class FlashcardsRequest(BaseModel):
+    book_id: str
+    chapter: int
+    count: int = 12
+    force: bool = False
+
+
 @app.get("/")
 def root():
     return {"name": "Book Professor API", "status": "ok"}
@@ -201,6 +210,7 @@ def delete_book(book_id: str):
     ingestion.delete_book(book_id)
     store.delete_notes(book_id)
     store.delete_quizzes_for_book(book_id)
+    store.delete_flashcards_for_book(book_id)
     log.info("book.deleted", book_id=book_id)
     return {"deleted": book_id}
 
@@ -519,6 +529,51 @@ def get_notes(book_id: str):
     if notes is None:
         raise HTTPException(404, "No notes generated for this book yet")
     return notes
+
+
+@app.post("/flashcards/generate")
+def generate_flashcards(req: FlashcardsRequest):
+    """Generate (or return the stored) flashcard deck for one chapter."""
+    book = ingestion.get_book(req.book_id)
+    if not book:
+        raise HTTPException(404, "Book not found")
+    existing = store.get_flashcards(req.book_id, req.chapter)
+    chapter_title = next(
+        (c["title"] for c in book["chapters"] if c["number"] == req.chapter),
+        f"Chapter {req.chapter}",
+    )
+    if existing is not None and not req.force:
+        log.info("flashcards.cache", hit=True, book_id=req.book_id, chapter=req.chapter)
+        return {
+            "book_id": req.book_id,
+            "chapter": req.chapter,
+            "chapter_title": chapter_title,
+            "cards": existing,
+        }
+    log.info("flashcards.generate", book_id=req.book_id, chapter=req.chapter)
+    chunks = retriever.get_chapter_chunks(req.book_id, req.chapter)
+    cards = flashcards_engine.generate(
+        book_title=book["book_summary"]["title"],
+        chapter=req.chapter,
+        chapter_title=chapter_title,
+        chunks=chunks,
+        count=req.count,
+    )
+    store.put_flashcards(req.book_id, req.chapter, cards)
+    return {
+        "book_id": req.book_id,
+        "chapter": req.chapter,
+        "chapter_title": chapter_title,
+        "cards": cards,
+    }
+
+
+@app.get("/flashcards/{book_id}/{chapter}")
+def get_flashcards(book_id: str, chapter: int):
+    cards = store.get_flashcards(book_id, chapter)
+    if cards is None:
+        raise HTTPException(404, "No flashcards generated for this chapter yet")
+    return {"book_id": book_id, "chapter": chapter, "cards": cards}
 
 
 if __name__ == "__main__":
