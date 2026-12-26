@@ -84,8 +84,8 @@ export default function Hub() {
                       }
                       title={
                         active
-                          ? 'Scoped to this chapter — click to search the whole book'
-                          : 'Click to scope chat to this chapter'
+                          ? 'Answers limited to this chapter. Click to search the whole book'
+                          : 'Click to limit answers to this chapter'
                       }
                       className={`w-full text-left rounded px-2 py-2 transition-colors ${
                         active ? 'bg-accent/20' : 'hover:bg-bg'

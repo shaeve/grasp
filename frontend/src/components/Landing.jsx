@@ -55,10 +55,10 @@ export default function Landing() {
         <h1 className="font-display font-bold leading-[1.05] tracking-tight text-5xl sm:text-6xl mb-5">
           Ask whatever.
           <br />
-          I&rsquo;ll quote the book.
+          I&rsquo;ll quote the source.
         </h1>
         <p className="font-display text-lg text-texts max-w-xl mb-10">
-          Drop a PDF, DOCX, or TXT. Ask a question. Get the answer &mdash; with the
+          Drop a PDF, Word, or text file. Ask a question. Get the answer, with the
           exact line it came from, or an honest &ldquo;not in here.&rdquo;
         </p>
 
@@ -113,7 +113,7 @@ export default function Landing() {
                 HELP ME GRASP →
               </button>
               <span className="text-sm text-texts">
-                notes, quizzes, mastery &mdash; the study hub.
+                notes, quizzes, mastery, all in the study hub.
               </span>
             </div>
           </div>

@@ -117,7 +117,7 @@ export default function ChatPanel() {
             Ask anything about{' '}
             <span className="text-textp">{state.book.book_summary.title}</span>
             {state.activeChapter && (
-              <> (currently scoped to Chapter {state.activeChapter})</>
+              <> (answers limited to Chapter {state.activeChapter})</>
             )}
           </div>
         )}
@@ -165,7 +165,7 @@ export default function ChatPanel() {
                       title={`Jump to Chapter ${c.chapter}`}
                     >
                       Ch.{c.chapter}
-                      {c.title ? ` — ${c.title}` : ''}
+                      {c.title ? `: ${c.title}` : ''}
                       {c.page ? ` (p.${c.page})` : ''}
                     </button>
                   ))}
@@ -213,7 +213,7 @@ export default function ChatPanel() {
               }
             }}
             rows={2}
-            placeholder="Ask the Professor..."
+            placeholder="Ask a question..."
             className="flex-1 bg-bg border border-bg rounded-lg px-3 py-2 text-sm resize-none focus:outline-none focus:border-accent"
           />
           <button

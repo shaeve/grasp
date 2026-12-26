@@ -103,7 +103,7 @@ export default function QuizPanel() {
     <div className="h-full overflow-y-auto p-6">
       <div className="max-w-3xl mx-auto">
         <h2 className="text-xl font-semibold mb-1">
-          Quiz — Chapter {chapter}: {chapter_title}
+          Quiz · Chapter {chapter}: {chapter_title}
         </h2>
         <div className="text-texts text-sm mb-3">{total} questions</div>
 

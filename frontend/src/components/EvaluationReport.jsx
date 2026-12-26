@@ -30,7 +30,7 @@ export default function EvaluationReport() {
   if (!report) {
     return (
       <div className="h-full flex items-center justify-center text-texts text-sm">
-        No evaluation report — generate a quiz first.
+        No evaluation report yet. Generate a quiz first.
       </div>
     )
   }
@@ -49,7 +49,7 @@ export default function EvaluationReport() {
                 Overall Quiz Quality
               </div>
               <div className="text-4xl font-semibold mt-1">
-                {report.overall_score?.toFixed(2) ?? '—'}
+                {report.overall_score?.toFixed(2) ?? 'N/A'}
                 <span className="text-sm text-texts ml-1">/ 5.00</span>
               </div>
             </div>

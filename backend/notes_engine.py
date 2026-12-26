@@ -77,6 +77,7 @@ class NotesEngine:
             "Rules:\n"
             "- Cover EVERY point in the SOURCE below. Leave no topic out.\n"
             "- Reword in clear note-language; do NOT copy sentences verbatim.\n"
+            "- Do NOT use em dashes (the long dash). Use commas, colons, or periods.\n"
             "- Begin with a '## ' heading naming this chapter's topic.\n"
             "- Use concise bullet points; **bold** the key term in each.\n"
             "- Keep any code blocks or tables from the source intact.\n"
