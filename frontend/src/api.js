@@ -137,3 +137,12 @@ export const generateFlashcards = (payload) =>
 
 export const getFlashcards = (bookId, chapter) =>
   jsonFetch('/flashcards/' + bookId + '/' + chapter)
+
+export const generateMindmap = (payload) =>
+  jsonFetch('/mindmap/generate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  })
+
+export const getMindmap = (bookId) => jsonFetch('/mindmap/' + bookId)
