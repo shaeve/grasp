@@ -170,6 +170,22 @@ class MindmapRequest(BaseModel):
     force: bool = False
 
 
+class FolderCreate(BaseModel):
+    name: str
+
+
+class FolderMember(BaseModel):
+    book_id: str
+
+
+class FolderChatRequest(BaseModel):
+    message: str
+
+
+class FolderNotesRequest(BaseModel):
+    force: bool = False
+
+
 @app.get("/")
 def root():
     return {"name": "Book Professor API", "status": "ok"}
@@ -219,6 +235,7 @@ def delete_book(book_id: str):
     store.delete_quizzes_for_book(book_id)
     store.delete_flashcards_for_book(book_id)
     store.delete_mindmap_for_book(book_id)
+    store.remove_book_from_all_folders(book_id)
     log.info("book.deleted", book_id=book_id)
     return {"deleted": book_id}
 
@@ -608,6 +625,64 @@ def get_mindmap(book_id: str):
     if graph is None:
         raise HTTPException(404, "No mindmap generated for this book yet")
     return graph
+
+
+# ---- folders / course-packs ------------------------------------------------
+def _enrich_folder(folder: dict) -> dict:
+    """Attach member source summaries to a folder dict (missing books skipped)."""
+    members = []
+    for bid in folder.get("book_ids", []):
+        book = ingestion.get_book(bid)
+        if book:
+            members.append({"book_id": bid, "book_summary": book.get("book_summary", {})})
+    return {**folder, "members": members}
+
+
+@app.post("/folders")
+def create_folder(req: FolderCreate):
+    folder = store.create_folder(req.name)
+    log.info("folder.created", folder_id=folder["id"])
+    return {**folder, "book_ids": [], "members": []}
+
+
+@app.get("/folders")
+def list_folders():
+    return [_enrich_folder(f) for f in store.list_folders()]
+
+
+@app.get("/folders/{folder_id}")
+def get_folder(folder_id: str):
+    folder = store.get_folder(folder_id)
+    if folder is None:
+        raise HTTPException(404, "Folder not found")
+    return _enrich_folder(folder)
+
+
+@app.post("/folders/{folder_id}/members")
+def add_folder_member(folder_id: str, req: FolderMember):
+    if store.get_folder(folder_id) is None:
+        raise HTTPException(404, "Folder not found")
+    if ingestion.get_book(req.book_id) is None:
+        raise HTTPException(404, "Book not found")
+    store.add_folder_member(folder_id, req.book_id)
+    return _enrich_folder(store.get_folder(folder_id))
+
+
+@app.delete("/folders/{folder_id}/members/{book_id}")
+def remove_folder_member(folder_id: str, book_id: str):
+    if store.get_folder(folder_id) is None:
+        raise HTTPException(404, "Folder not found")
+    store.remove_folder_member(folder_id, book_id)
+    return _enrich_folder(store.get_folder(folder_id))
+
+
+@app.delete("/folders/{folder_id}")
+def delete_folder(folder_id: str):
+    if store.get_folder(folder_id) is None:
+        raise HTTPException(404, "Folder not found")
+    store.delete_folder(folder_id)
+    log.info("folder.deleted", folder_id=folder_id)
+    return {"deleted": folder_id}
 
 
 if __name__ == "__main__":
