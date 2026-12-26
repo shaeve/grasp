@@ -58,6 +58,27 @@ class IngestionServiceV2:
     def get_book(self, book_id: str) -> dict | None:
         return self.legacy.get_book(book_id)
 
+    def delete_book(self, book_id: str) -> bool:
+        """Remove a book's Chroma collection, BM25 blob, and metadata entry.
+
+        Returns False if the book is unknown; True once removed. Notes/quiz rows
+        live in the SQLite store and are cleaned up by the caller.
+        """
+        meta = self.legacy.books_meta.get(book_id)
+        if not meta:
+            return False
+        collection = meta.get("collection", "")
+        if collection:
+            try:
+                self.legacy.client.delete_collection(collection)
+            except Exception as exc:  # already gone / never created
+                log.info("delete.collection_miss", book_id=book_id, error=str(exc))
+        self.bm25_store.delete(book_id)
+        self.legacy.books_meta.pop(book_id, None)
+        self.legacy._save_meta()
+        log.info("delete.complete", book_id=book_id)
+        return True
+
     # ---- parsing -----------------------------------------------------------
     def _parse(self, path: str, ext: str) -> tuple[str, DocTree]:
         if ext == ".txt":

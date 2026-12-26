@@ -120,3 +120,25 @@ class SQLiteStore:
                 "payload = excluded.payload, created_at = excluded.created_at",
                 (book_id, data, time.time()),
             )
+
+    def delete_notes(self, book_id: str) -> None:
+        """Remove the stored notes for `book_id` (no-op if absent)."""
+        with closing(self._connect()) as conn, conn:
+            conn.execute("DELETE FROM notes WHERE book_id = ?", (book_id,))
+
+    def delete_quizzes_for_book(self, book_id: str) -> int:
+        """Delete every quiz whose payload belongs to `book_id`; return the count.
+
+        Quizzes are keyed by quiz_id, so the book is read out of each payload.
+        """
+        with closing(self._connect()) as conn, conn:
+            rows = conn.execute("SELECT quiz_id, payload FROM quizzes").fetchall()
+            doomed = [
+                qid
+                for qid, payload in rows
+                if json.loads(payload).get("book_id") == book_id
+            ]
+            conn.executemany(
+                "DELETE FROM quizzes WHERE quiz_id = ?", [(q,) for q in doomed]
+            )
+        return len(doomed)

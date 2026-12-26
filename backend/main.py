@@ -194,6 +194,17 @@ def get_book(book_id: str):
     return meta
 
 
+@app.delete("/book/{book_id}")
+def delete_book(book_id: str):
+    if ingestion.get_book(book_id) is None:
+        raise HTTPException(404, "Book not found")
+    ingestion.delete_book(book_id)
+    store.delete_notes(book_id)
+    store.delete_quizzes_for_book(book_id)
+    log.info("book.deleted", book_id=book_id)
+    return {"deleted": book_id}
+
+
 @app.post("/chat")
 def chat(req: ChatRequest):
     book = ingestion.get_book(req.book_id)

@@ -100,6 +100,12 @@ class BM25Store:
             )
         self._cache[book_id] = index
 
+    def delete(self, book_id: str) -> None:
+        """Remove a book's BM25 blob and drop it from the process cache."""
+        with closing(self._connect()) as conn, conn:
+            conn.execute("DELETE FROM bm25 WHERE book_id = ?", (book_id,))
+        self._cache.pop(book_id, None)
+
     def get(self, book_id: str) -> BM25Index | None:
         """Return the cached index, loading (and caching) from sqlite if needed."""
         cached = self._cache.get(book_id)
