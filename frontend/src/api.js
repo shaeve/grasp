@@ -38,6 +38,8 @@ export function uploadBook(file, onProgress) {
 
 export const listBooks = () => jsonFetch('/books')
 
+export const deleteBook = (id) => jsonFetch('/book/' + id, { method: 'DELETE' })
+
 export const chat = (payload) =>
   jsonFetch('/chat', {
     method: 'POST',

@@ -1,16 +1,55 @@
-import { useRef, useState } from 'react'
-import { uploadBook } from '../api.js'
+import { useEffect, useRef, useState } from 'react'
+import { deleteBook, listBooks, uploadBook } from '../api.js'
 import { useApp } from '../context/AppContext.jsx'
 import ChatPanel from './ChatPanel.jsx'
+import Library from './Library.jsx'
 
-// The RAG front door: editorial, quirky — "ask whatever, I'll quote the book."
-// Upload a document, ask a question, get a cited answer. A "Help me grasp"
-// button (enabled once a book is loaded) crosses into the gamified study hub.
+// The RAG front door: editorial, quirky — "ask whatever, I'll quote the source."
+// Upload a document, ask a question, get a cited answer. A Library of every
+// uploaded source sits below; a "Help me grasp" button (enabled once a book is
+// loaded) crosses into the gamified study hub.
 export default function Landing() {
   const { state, update } = useApp()
   const fileInput = useRef(null)
   const [upStatus, setUpStatus] = useState('')
   const [upErr, setUpErr] = useState('')
+  const [library, setLibrary] = useState([])
+
+  const refresh = async () => {
+    try {
+      const { books } = await listBooks()
+      setLibrary(books || [])
+    } catch {
+      // Backend may be unreachable; the shelf just stays empty.
+    }
+  }
+
+  useEffect(() => {
+    refresh()
+  }, [])
+
+  const openBook = (book) => {
+    update({
+      book,
+      activeChapter: null,
+      chat: { messages: [], sessionId: null },
+      quiz: null,
+      notes: null,
+      studentAnswers: {}
+    })
+  }
+
+  const removeBook = async (id) => {
+    try {
+      await deleteBook(id)
+      await refresh()
+      if (id === state.book?.book_id) {
+        update({ book: null, chat: { messages: [], sessionId: null } })
+      }
+    } catch (e) {
+      setUpErr(e.message)
+    }
+  }
 
   const handleFile = async (file) => {
     if (!file) return
@@ -20,14 +59,8 @@ export default function Landing() {
       const result = await uploadBook(file, (p) =>
         setUpStatus(p < 100 ? `Uploading… ${p}%` : 'Parsing → chunking → embedding…')
       )
-      update({
-        book: result,
-        activeChapter: null,
-        chat: { messages: [], sessionId: null },
-        quiz: null,
-        notes: null,
-        studentAnswers: {}
-      })
+      openBook(result)
+      await refresh()
       setUpStatus('')
     } catch (e) {
       setUpErr(e.message)
@@ -58,9 +91,17 @@ export default function Landing() {
           I&rsquo;ll quote the source.
         </h1>
         <p className="font-display text-lg text-texts max-w-xl mb-10">
-          Drop a PDF, Word, or text file. Ask a question. Get the answer, with the
-          exact line it came from, or an honest &ldquo;not in here.&rdquo;
+          Drop a PDF, Word, PowerPoint, or text file. Ask a question. Get the
+          answer, with the exact line it came from, or an honest &ldquo;not in
+          here.&rdquo;
         </p>
+
+        <Library
+          books={library}
+          activeId={state.book?.book_id}
+          onOpen={openBook}
+          onDelete={removeBook}
+        />
 
         {!state.book ? (
           <div>
@@ -76,7 +117,7 @@ export default function Landing() {
               <input
                 ref={fileInput}
                 type="file"
-                accept=".pdf,.docx,.txt"
+                accept=".pdf,.docx,.pptx,.txt"
                 className="hidden"
                 onChange={(e) => handleFile(e.target.files?.[0])}
               />
