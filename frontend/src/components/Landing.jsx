@@ -11,6 +11,7 @@ import { useApp } from '../context/AppContext.jsx'
 import ChatPanel from './ChatPanel.jsx'
 import FolderCard from './FolderCard.jsx'
 import Library from './Library.jsx'
+import SettingsModal from './SettingsModal.jsx'
 
 // The RAG front door: editorial, quirky — "ask whatever, I'll quote the source."
 // Upload a document, ask a question, get a cited answer. A Library of every
@@ -24,6 +25,7 @@ export default function Landing() {
   const [library, setLibrary] = useState([])
   const [folders, setFolders] = useState([])
   const [newFolder, setNewFolder] = useState('')
+  const [showSettings, setShowSettings] = useState(false)
 
   const refresh = async () => {
     try {
@@ -117,15 +119,26 @@ export default function Landing() {
           <div className="font-display text-2xl font-bold tracking-tight lowercase">
             grasp
           </div>
-          {state.book && (
+          <div className="flex items-center gap-3">
+            {state.book && (
+              <button
+                onClick={() => update({ surface: 'hub' })}
+                className="font-pixel text-[10px] px-3 py-2 rounded bg-accent text-white hover:bg-accent/90 transition-colors"
+              >
+                HELP ME GRASP →
+              </button>
+            )}
             <button
-              onClick={() => update({ surface: 'hub' })}
-              className="font-pixel text-[10px] px-3 py-2 rounded bg-accent text-white hover:bg-accent/90 transition-colors"
+              onClick={() => setShowSettings(true)}
+              title="Model settings"
+              aria-label="Model settings"
+              className="text-texts hover:text-textp text-xl leading-none px-2 py-1"
             >
-              HELP ME GRASP →
+              ⚙
             </button>
-          )}
+          </div>
         </div>
+        {showSettings && <SettingsModal onClose={() => setShowSettings(false)} />}
 
         <h1 className="font-display font-bold leading-[1.05] tracking-tight text-5xl sm:text-6xl mb-5">
           Ask whatever.

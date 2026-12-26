@@ -167,3 +167,13 @@ export const folderChat = (id, message) => jsonPost('/folders/' + id + '/chat', 
 export const generateFolderNotes = (id, force = false) =>
   jsonPost('/folders/' + id + '/notes/generate', { force })
 export const getFolderNotes = (id) => jsonFetch('/folders/' + id + '/notes')
+
+// LLM provider settings
+export const getLlmSettings = () => jsonFetch('/settings/llm')
+export const putLlmSettings = (body) =>
+  jsonFetch('/settings/llm', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+export const testLlmSettings = (body) => jsonPost('/settings/llm/test', body)
