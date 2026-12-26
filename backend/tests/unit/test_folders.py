@@ -1,4 +1,5 @@
 """Folder storage, retrieval merge, and folder-notes assembly (no `main` import)."""
+from folder_notes import build_folder_notes
 from stores.sqlite_store import SQLiteStore
 
 
@@ -77,3 +78,32 @@ def test_query_folder_empty_members():
     svc = RetrievalServiceV2.__new__(RetrievalServiceV2)
     svc.settings = type("S", (), {"final_k": 8, "rerank_enabled": False})()
     assert svc.query_folder([], "q", k=8) == []
+
+
+# ---- Task 4: folder notes assembly ----------------------------------------
+
+def _notes_stub(book):
+    if book["book_id"] == "b":
+        return {"sections": [], "key_terms": [], "hook": "", "warnings": []}
+    return {
+        "sections": [{"chapter": 1, "markdown": "## x"}],
+        "key_terms": [{"term": "t", "definition": "d"}],
+        "hook": "h",
+        "warnings": [],
+    }
+
+
+def test_build_folder_notes_includes_each_source_and_warns_on_empty():
+    books = [
+        {"book_id": "a", "book_summary": {"title": "A"}},
+        {"book_id": "b", "book_summary": {"title": "B"}},
+    ]
+    out = build_folder_notes("F", books, _notes_stub)
+    assert out["name"] == "F"
+    assert [s["title"] for s in out["sources"]] == ["A"]  # B skipped (no sections)
+    assert out["warnings"]  # B warned
+
+
+def test_build_folder_notes_empty_folder():
+    out = build_folder_notes("F", [], _notes_stub)
+    assert out == {"name": "F", "sources": [], "warnings": []}

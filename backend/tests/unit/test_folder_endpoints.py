@@ -86,3 +86,27 @@ def test_folder_chat_answers(client, monkeypatch):
     )
     r = client.post(f"/folders/{fid}/chat", json={"message": "hi"})
     assert r.status_code == 200 and r.json()["answer"]
+
+
+# ---- Task 4: folder notes endpoints ---------------------------------------
+
+def test_folder_notes_unknown_404(client):
+    assert client.post("/folders/nope/notes/generate").status_code == 404
+    assert client.get("/folders/nope/notes").status_code == 404
+
+
+def test_folder_notes_roundtrip_and_cache(client, monkeypatch):
+    monkeypatch.setattr(main.ingestion, "get_book", lambda b: {**BOOK, "book_id": b})
+    fid = client.post("/folders", json={"name": "F"}).json()["id"]
+    main.store.add_folder_member(fid, "a")
+    calls = []
+    monkeypatch.setattr(
+        main, "build_folder_notes",
+        lambda name, books, make: calls.append(1)
+        or {"name": name, "sources": [], "warnings": []},
+    )
+    client.post(f"/folders/{fid}/notes/generate")
+    client.post(f"/folders/{fid}/notes/generate")  # cached
+    client.post(f"/folders/{fid}/notes/generate", json={"force": True})  # regen
+    assert len(calls) == 2
+    assert client.get(f"/folders/{fid}/notes").json()["name"] == "F"

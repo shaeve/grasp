@@ -18,6 +18,7 @@ from quiz_engine import QuizEngine
 from notes_engine import NotesEngine
 from flashcards_engine import FlashcardsEngine
 from mindmap_engine import MindmapEngine
+from folder_notes import build_folder_notes
 from evaluator import QuestionEvaluator
 from stores.sqlite_store import SQLiteStore
 from monitoring.logging import RequestIdMiddleware, configure_logging, get_logger
@@ -714,6 +715,37 @@ def folder_chat(folder_id: str, req: FolderChatRequest):
         "citation_warning": citation_warning,
         "confidence": confidence,
     }
+
+
+@app.post("/folders/{folder_id}/notes/generate")
+def generate_folder_notes(folder_id: str, req: FolderNotesRequest = FolderNotesRequest()):
+    """Generate (or return the stored) folder study doc synthesized per source."""
+    folder = store.get_folder(folder_id)
+    if folder is None:
+        raise HTTPException(404, "Folder not found")
+    existing = store.get_folder_notes(folder_id)
+    if existing is not None and not req.force:
+        log.info("folder.notes.cache", hit=True, folder_id=folder_id)
+        return existing
+    books = [b for b in (ingestion.get_book(bid) for bid in folder["book_ids"]) if b]
+    log.info("folder.notes.generate", folder_id=folder_id, sources=len(books))
+    notes = build_folder_notes(
+        folder["name"],
+        books,
+        lambda book: notes_engine.generate_notes(
+            book, lambda ch: retriever.get_chapter_chunks(book["book_id"], ch)
+        ),
+    )
+    store.put_folder_notes(folder_id, notes)
+    return notes
+
+
+@app.get("/folders/{folder_id}/notes")
+def get_folder_notes(folder_id: str):
+    notes = store.get_folder_notes(folder_id)
+    if notes is None:
+        raise HTTPException(404, "No folder notes generated yet")
+    return notes
 
 
 if __name__ == "__main__":
