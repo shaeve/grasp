@@ -162,7 +162,11 @@ def root():
 @app.post("/upload")
 async def upload(file: UploadFile = File(...)):
     suffix = Path(file.filename).suffix.lower()
-    if suffix not in {".pdf", ".docx", ".txt"}:
+    if suffix in {".doc", ".ppt"}:
+        raise HTTPException(
+            400, "Please convert this file to .docx or .pptx and re-upload."
+        )
+    if suffix not in {".pdf", ".docx", ".txt", ".pptx"}:
         raise HTTPException(400, f"Unsupported file type: {suffix}")
     file_id = uuid.uuid4().hex[:12]
     target = UPLOAD_DIR / f"{file_id}{suffix}"

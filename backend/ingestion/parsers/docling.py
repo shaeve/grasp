@@ -51,6 +51,7 @@ class DoclingParser(Parser):
             allowed_formats=[
                 InputFormat.PDF,
                 InputFormat.DOCX,
+                InputFormat.PPTX,
                 InputFormat.HTML,
                 InputFormat.MD,
             ],
