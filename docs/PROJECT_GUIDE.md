@@ -1022,6 +1022,34 @@ Built a document ingestion pipeline (Docling layout-aware parsing with PyMuPDF a
 - There is no training or fine-tuning; say "prompt engineering and retrieval design", never "trained a model".
 - Nothing is deployed; say "built" or "runs locally", not "deployed to production" or "serving users".
 
+### 22.7 Ready-to-paste finished blocks
+
+Each block below is complete: a title line plus bullets, already trimmed. Copy one whole, swap the dates to match your resume, and you are done. Pick the block that matches the role you are applying for.
+
+**For an AI / ML / LLM engineer role**
+
+> **grasp - Source-grounded RAG study assistant** (Python, FastAPI, React, ChromaDB)
+> - Designed a production-style Retrieval-Augmented Generation pipeline (Docling parsing, heading-aware semantic chunking, hybrid BM25-plus-vector retrieval fused with Reciprocal Rank Fusion) that cut chunks per document 46% (13 to 7) while holding retrieval recall@5 at 1.0 on a leakage-free evaluation set, at about 42 ms retrieval latency per query.
+> - Built a committed evaluation harness with a CI gate (build fails if recall@5 drops below 0.9), then ran ablations that measured and rejected cross-encoder reranking (+4.49 pp MRR at about 295x latency), HyDE, and query rewriting for adding latency without earning their keep.
+> - Enforced answer grounding with a fuzzy citation checker (threshold 90/100) that de-quotes any unverifiable quote, delivering zero unverifiable quotes on the eval set, plus a confidence-gated refusal path (4/4 out-of-scope questions refused).
+> - Built a provider-agnostic LLM layer dispatching to five providers (Groq, OpenAI, Anthropic, Gemini, OpenRouter) with token streaming and a disk cache that made repeat queries about 139x faster (7.8 s to 56 ms).
+
+**For a backend / platform engineer role**
+
+> **grasp - RAG study assistant backend** (Python, FastAPI, ChromaDB, SQLite)
+> - Built a FastAPI backend for a Retrieval-Augmented Generation system: document ingestion (Docling parsing with fallbacks, content-hash dedup, heading-aware chunking), dual vector-plus-BM25 indexing, and hybrid retrieval fused with Reciprocal Rank Fusion at about 42 ms per query.
+> - Designed a provider-agnostic LLM choke-point dispatching to five providers (Groq, OpenAI, Anthropic, Gemini, OpenRouter) with Server-Sent Events streaming and a disk cache that cut repeat-query latency about 139x (7.8 s to 56 ms).
+> - Added self-hosted observability: an instrumentation wrapper recording per-call provider, model, latency, token, and cost events to SQLite, with a live p50/p95 latency and error-rate summary that correctly excludes client disconnects.
+> - Backed design with a CI-gated evaluation harness (build fails if retrieval recall@5 drops below 0.9); 276 backend unit tests pass.
+
+**For a full-stack / product engineer role**
+
+> **grasp - Full-stack RAG study assistant** (React, Vite, Tailwind, FastAPI)
+> - Built a full-stack study app: a React (Vite, Tailwind) frontend over a FastAPI backend that answers questions about an uploaded document using Retrieval-Augmented Generation, with inline citations and an honest refusal when the answer is not in the text.
+> - Shipped a study layer from the same retrieval core: structured notes, flashcards, a concept mind map, quizzes, multi-document folders, and a gamified progress report with mastery derived from real quiz results.
+> - Enforced trust with a citation checker that verifies every quote against the source (zero unverifiable quotes delivered) and a swappable LLM provider layer (five providers) with streaming and a 139x cache speedup on repeats.
+> - Covered the app with 276 backend and 43 frontend unit tests; drove retrieval design with a CI-gated evaluation harness.
+
 ### Check yourself (section 22)
 1. Define every acronym in bullet 1 in one line each.
 2. Which bullet should you soften if the interviewer drills into the quiz?
