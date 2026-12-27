@@ -905,36 +905,122 @@ Short answers you can say aloud. Grouped from basic to advanced.
 
 ## 22. Resume bullets
 
-General, reusable bullets with real numbers. Tailor by picking the ones that fit the role. All numbers are from this guide's verified or saved sources.
+**How to use this section.** A real resume lists a project in 3 to 4 bullets, not everything. So this section is a kit, not a finished resume: pick one title line plus 3 to 4 bullets that match the role, drop the rest, and borrow numbers from the metrics sheet as needed. Everything here is sourced from this guide (verified by running, read from code, or from saved results). Do not paste all of it; that is what the honesty guardrails at the end are about.
 
-**One-line version.**
-Built grasp, a full-stack Retrieval-Augmented Generation study assistant (FastAPI, React, ChromaDB) with a measured retrieval pipeline, a CI-gated evaluation harness, and citation-enforced answers across five swappable LLM providers.
+### 22.1 Master metrics sheet (every number, with source)
 
-**Bullet 1.**
-Designed and shipped a production-style RAG pipeline (Docling parsing, heading-aware semantic chunking, hybrid BM25-plus-vector retrieval fused with Reciprocal Rank Fusion) that cut chunks per document by 46% (13 to 7) while holding retrieval recall@5 at 1.0 on a leakage-free evaluation set.
-- Terms: "RAG" = retrieve chunks then generate a grounded answer; "semantic chunking" = split by document structure, not fixed size; "hybrid retrieval" = keyword (BM25) plus meaning (vector) search; "RRF" = combine two rankings by rank position; "recall@5" = did a correct passage appear in the top 5.
-- Say it simply: "I built the search-and-answer engine; a smarter splitter halved the number of passages while keeping search accuracy at the top."
-- Likely questions: why recall is saturated (small book), why hybrid (covers rare terms), what RRF constant (60). Answers in sections 10, 11, 21.
+Keep this for reference; put only a few of these numbers into any one bullet.
 
-**Bullet 2.**
-Enforced answer trustworthiness with a fuzzy citation checker that de-quotes any quoted span not verifiable against retrieved text (threshold 90/100), delivering zero unverifiable quotes on the evaluation set, plus a low-confidence refusal path for out-of-scope questions (4/4 refused).
-- Terms: "citation checker" = verify every quote is really in the source; "fuzzy match" = allow small differences like whitespace; "refusal path" = say "not in the text" instead of guessing.
-- Say it simply: "I made it prove its quotes; if a quote is not really in the document, it strips the quotation marks and warns you, and it refuses questions the document cannot answer."
-- Likely questions: why fuzzy not exact, why the numeric gate is weak. Answers in sections 4.6, 4.7, 21.
+| Fact | Number | Source |
+|---|---|---|
+| Stack | FastAPI (Python) backend + React/Vite frontend | code |
+| Codebase activity | about 118 commits, 2026-06-27 to 2026-12-27 | git log |
+| Backend unit tests passing | 276 | ran this session |
+| Frontend unit tests passing | 43 | ran this session |
+| Frontend production build | succeeds | ran this session |
+| Embedding model | all-MiniLM-L6-v2, 384 dimensions, local/CPU | code |
+| Vector store | ChromaDB, cosine, one collection per document | code |
+| Keyword retrieval | BM25 (rank_bm25) | code |
+| Fusion | Reciprocal Rank Fusion, constant k = 60 | code |
+| Chunking target / overlap / min | 512 / 64 / 128 tokens | code |
+| Chunks per document (fixed to semantic) | 13 to 7 (down 46%) | saved sweep |
+| Avg chunk size (fixed / semantic) | 45.0 / 83.6 tokens | saved sweep |
+| Retrieval recall@5 (semantic / fixed) | 1.0 / 0.962 | saved eval run |
+| Retrieval-only latency per query | about 41.6 ms | saved eval run |
+| Hybrid vs vector-only MRR | 0.9551 vs 0.9519 (+0.32 pp), +9 ms | decision ledger |
+| Cross-encoder rerank (rejected) | +4.49 pp MRR, p50 42 ms to 12,406 ms (about 295x) | decision ledger |
+| HyDE (rejected) | +1.61 pp MRR, +2,557 ms p50 | decision ledger |
+| Query rewriting (rejected) | +0.64 pp MRR, p50 32 ms to 299 ms (about 9x) | decision ledger |
+| Bigger embedding model BGE-large (rejected) | +0 recall@5 at about 2.6x cost | decision ledger |
+| Cache warm speedup on repeat chat | about 139x (7.8 s cold to 56 ms warm), hit rate 1.0 | decision ledger |
+| Citation enforcement fuzzy threshold | 90 / 100; min quote length 8 chars | code |
+| Delivered unverifiable quotes on eval set | 0 (raw model quote accuracy 77%) | decision ledger |
+| Out-of-scope refusals on eval set | 4 / 4 | decision ledger |
+| Streaming first-token latency (cold p50) | about 2,579 ms (target was 1,500 ms) | decision ledger |
+| LLM providers behind the choke-point | 5 (Groq, OpenAI, Anthropic, Gemini, OpenRouter) | code |
+| Default model | openai/gpt-oss-120b on Groq | code |
+| Eval dataset | 1 synthetic book (7 chunks), 30 labelled questions (26 scored, 4 out-of-scope), 5 categories | code / data |
+| CI gate floor | recall@5 >= 0.9 (build fails below) | code |
+| Supported upload formats | PDF, DOCX, PPTX, HTML, Markdown, TXT | code |
 
-**Bullet 3.**
-Drove design with evaluation: built a committed eval harness and a CI gate (fails the build if recall@5 drops below 0.9), then measured and rejected cross-encoder reranking (+4.49 pp MRR at about 295x latency), HyDE, query rewriting, and a larger embedding model because they added latency without earning their keep.
-- Terms: "eval harness" = a repeatable scorer with labelled questions; "CI gate" = an automated check that blocks bad changes; "MRR" = how near the top the right answer is; "cross-encoder reranker" = a slow, accurate re-scorer; "pp" = percentage points.
-- Say it simply: "I turned every retrieval idea into an experiment with a pass/fail rule and deleted the ones that cost a lot of speed for almost no accuracy."
-- Likely questions: why reject each technique, why only one eval book. Answers in sections 10, 11.
+### 22.2 Technical keywords (for the skills section and ATS)
 
-**Bullet 4.**
-Built a provider-agnostic LLM layer (one choke-point dispatching to Groq, OpenAI, Anthropic, Gemini, OpenRouter) with streaming, a disk cache (139x warm speedup), self-hosted SQLite telemetry (per-call latency, token, and cost events), and a study layer (notes, flashcards, concept mind map, quizzes, folders, gamified progress report); 276 backend and 43 frontend tests pass.
-- Terms: "choke-point" = one place all model calls go through; "telemetry" = recorded measurements of each call; "warm cache" = reusing a previous result.
-- Say it simply: "I made the model swappable, cached repeats to be 139 times faster, recorded every call's time and cost, and added study tools on top."
-- Likely questions: what is not behind the choke-point (quiz), Langfuse vs SQLite. Answers in sections 4.8, 11, 12.
+These are the exact terms to scatter through your resume's skills line and bullets so keyword scanners and interviewers both catch them.
 
-Honesty note for interviews: if asked about the quiz or faithfulness, use the disclosures in section 12 and 18; do not claim the quiz audit runs by default or that faithfulness is measured.
+- **Area:** Retrieval-Augmented Generation (RAG), information retrieval, LLM application engineering, MLOps / LLMOps, evaluation-driven development, full-stack web.
+- **Retrieval:** dense vector search, sentence embeddings, approximate nearest neighbour (HNSW), cosine similarity, BM25 lexical search, hybrid retrieval, Reciprocal Rank Fusion (RRF), cross-encoder reranking, Maximal Marginal Relevance (MMR), HyDE, query rewriting, semantic chunking.
+- **Generation and safety:** prompt engineering, grounding, citation enforcement, fuzzy string matching, hallucination mitigation, confidence thresholding, refusal/abstention, streaming (Server-Sent Events), provider abstraction, response caching.
+- **Evaluation:** labelled eval set, leakage-free synthetic data, recall@k, Mean Reciprocal Rank (MRR), precision@k, latency p50/p95, regression gating in CI, ablation studies.
+- **Tools and libraries:** Python, FastAPI, Pydantic, ChromaDB, sentence-transformers, Docling, PyMuPDF, rank_bm25, rapidfuzz, diskcache, SQLite (WAL), structlog; React, Vite, Tailwind CSS, Recharts, Vitest; Groq, OpenAI, Anthropic, Google Gemini, OpenRouter SDKs; pytest, GitHub Actions.
+- **Concepts:** tokens, context window, embeddings dimensionality, vector database, map-reduce summarisation, observability/telemetry, cost and token accounting.
+
+### 22.3 Title lines (pick one)
+
+- Short: "grasp - source-grounded RAG study assistant (FastAPI, React, ChromaDB)".
+- One-line: "Built grasp, a full-stack Retrieval-Augmented Generation study assistant (FastAPI, React, ChromaDB) with a measured retrieval pipeline, a CI-gated evaluation harness, and citation-enforced answers across five swappable LLM providers."
+- Impact-first: "Built an evaluation-driven RAG system that cut document chunks 46% at recall@5 1.0 and rejected three latency-heavy retrieval techniques on measured data."
+
+### 22.4 Bullet library
+
+Each bullet is self-contained; the sub-lines (Plain / Terms / Defend) are for you, not the resume. Numbers are embedded so you can lift a bullet whole.
+
+**R1 - RAG pipeline.**
+Designed a production-style RAG pipeline (Docling parsing, heading-aware semantic chunking, hybrid BM25-plus-vector retrieval fused with Reciprocal Rank Fusion, k=60) that cut chunks per document by 46% (13 to 7) while holding retrieval recall@5 at 1.0 on a leakage-free evaluation set, at about 42 ms retrieval latency per query.
+- Plain: "I built the search-and-answer engine; a smarter splitter halved the passages while keeping search accuracy at the top."
+- Terms: RAG = retrieve then generate; semantic chunking = split by structure not fixed size; hybrid = keyword (BM25) + meaning (vector); RRF = combine rankings by position; recall@5 = correct passage in the top 5.
+- Defend: recall is saturated on a small book; hybrid covers rare terms; RRF k is 60. (Sections 10, 11, 21.)
+
+**R2 - Grounding and trust.**
+Enforced answer trustworthiness with a fuzzy citation checker (rapidfuzz, threshold 90/100) that de-quotes any quoted span it cannot verify against retrieved text, achieving zero unverifiable quotes delivered on the eval set (raw model quote accuracy was 77%), plus an RRF-score confidence gate and refusal path (4/4 out-of-scope questions refused).
+- Plain: "I made it prove its quotes and refuse questions the document cannot answer."
+- Terms: citation checker = verify quotes exist in the source; fuzzy match = tolerate whitespace/typo differences; refusal = abstain instead of guessing.
+- Defend: fuzzy not exact because models normalise text; the numeric gate is a backup because vector search always returns something. (Sections 4.6, 4.7.)
+
+**R3 - Evaluation discipline.**
+Drove design with evaluation: built a committed eval harness and a CI gate that fails the build if recall@5 drops below 0.9, then ran ablations that measured and rejected cross-encoder reranking (+4.49 pp MRR at about 295x latency, 42 ms to 12.4 s), HyDE (+1.61 pp at +2.5 s), query rewriting (+0.64 pp at about 9x), and a larger embedding model (+0 recall at about 2.6x cost).
+- Plain: "I turned every retrieval idea into an experiment with a pass/fail rule and deleted the ones that cost speed for almost no accuracy."
+- Terms: eval harness = repeatable scorer with labelled questions; CI gate = automated block on bad changes; MRR = how near the top the right answer sits; ablation = add/remove one component and measure; pp = percentage points.
+- Defend: a rejected feature is a successful experiment; one small eval book is the known limitation. (Sections 10, 11.)
+
+**R4 - LLM platform and performance.**
+Built a provider-agnostic LLM layer (one choke-point dispatching to Groq, OpenAI, Anthropic, Gemini, and OpenRouter) with token streaming over Server-Sent Events and a disk cache that made repeat questions about 139x faster (7.8 s cold to 56 ms warm, hit rate 1.0).
+- Plain: "I made the model swappable and cached repeats to be 139 times faster."
+- Terms: choke-point = one place all model calls pass through; SSE = stream tokens as they generate; warm cache = reuse a previous result.
+- Defend: quiz/evaluator are not yet behind the choke-point; telemetry is self-hosted SQLite, not Langfuse. (Sections 4.8, 11, 12.)
+
+**R5 - Observability.**
+Added self-hosted observability with an instrumentation wrapper that records per-call provider, model, latency, token, and estimated-cost events to SQLite and serves a live metrics summary (p50/p95 latency, error rate, token and cost totals), correctly excluding client disconnects from the error rate.
+- Plain: "I recorded every model call's time, tokens, and cost, and built a dashboard for it."
+- Terms: observability/telemetry = recorded measurements of what the system did; p50/p95 = median and 95th-percentile latency.
+- Defend: percentiles use a nearest-rank helper; disconnects (GeneratorExit) are a normal end, not an error. (Sections 8.11, 12.3.)
+
+**R6 - Full-stack product and study layer.**
+Shipped a React (Vite, Tailwind) frontend over a FastAPI backend with a study layer built from the same retrieval core: structured notes (map-reduce over chapters), flashcards, a concept mind map, quizzes, multi-document folders, and a gamified progress report with mastery derived from real quiz verdicts; 276 backend and 43 frontend unit tests pass.
+- Plain: "I built the whole app and turned the document into notes, flashcards, a mind map, quizzes, and a progress report."
+- Terms: map-reduce = summarise each part then combine; mastery = a score computed from actual quiz results.
+- Defend: quiz is capped at 5 and its audit is off by default; gamification numbers are real, not decorative. (Sections 12, 15.)
+
+**R7 - Ingestion and data engineering.**
+Built a document ingestion pipeline (Docling layout-aware parsing with PyMuPDF and plain-text fallbacks, header/footer de-duplication, content-hash dedup to skip re-ingest, heading-aware chunking, local embedding, dual vector-plus-BM25 indexing) supporting PDF, DOCX, PPTX, HTML, Markdown, and TXT.
+- Plain: "I built the part that reads any document, cleans it, and indexes it two ways for search."
+- Terms: ingestion = turning a file into searchable chunks; dedup = skip work for an identical file; dual index = both keyword and vector search stay in sync.
+- Defend: Docling is heavier than PyMuPDF but gives structure, which drives chunking and citations. (Sections 4.3, 8.2.)
+
+### 22.5 Role-tailored sets (pick a set, then trim to 3 to 4 lines)
+
+- **AI / ML / LLM engineer:** title "One-line" + bullets R1, R3, R2, R4. (Leads with retrieval, evaluation, grounding, platform.)
+- **Backend / platform engineer:** title "Short" + bullets R4, R5, R7, R1. (Leads with the LLM layer, observability, ingestion.)
+- **Full-stack / product engineer:** title "Short" + bullets R6, R1, R2, R4. (Leads with the product and study layer.)
+- **Data / ML evaluation focus:** title "Impact-first" + bullets R3, R1, R2. (Leads with the eval harness and ablations.)
+- **Tightest possible (one project, 2 bullets):** R1 and R3.
+
+### 22.6 Honesty guardrails (do not let a bullet imply these)
+
+- Recall@5 = 1.0 is on one small synthetic book where recall saturates; never phrase it as proven general accuracy. Pair it with "leakage-free eval set" and be ready to say the set is small.
+- Faithfulness is not measured (the proxy reads 0.0 by construction); say "grounding enforced by citation checking", never "measured faithfulness of X".
+- The quiz is capped at 5 questions, its five-dimension audit is off by default, and quiz/evaluator are Groq-only; do not imply the audit runs by default or that every feature is provider-agnostic.
+- There is no training or fine-tuning; say "prompt engineering and retrieval design", never "trained a model".
+- Nothing is deployed; say "built" or "runs locally", not "deployed to production" or "serving users".
 
 ### Check yourself (section 22)
 1. Define every acronym in bullet 1 in one line each.
