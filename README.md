@@ -7,6 +7,10 @@ grasp has two surfaces:
 1. **The front door** (an editorial RAG reader): ask whatever you want, and grasp answers only from the source, with the exact line it came from, or an honest "not in here."
 2. **The study hub** ("Help me grasp"): a gamified space with real mastery mechanics (mastery percent plus XP and levels, no chapter locking) where flashcards, mind maps, notes, and quizzes live.
 
+## Status and live demo
+
+Runs locally; there is no hosted live demo yet. Clone, set a key, and run both servers (see Setup). Screenshots can be added once a hosted demo exists. For a complete, interview-ready walkthrough of how everything works and why, see the **[Project Guide](docs/PROJECT_GUIDE.md)**.
+
 ## Features
 
 - **Ask anything, cited**: every answer quotes the source text and names the chapter and page. If the answer is not in the retrieved passages, grasp says so instead of inventing one.
@@ -14,7 +18,7 @@ grasp has two surfaces:
 - **Flashcards**: chapter-aware question and answer cards generated from the text.
 - **Mind maps**: concept nodes and labeled relationships laid out as a graph.
 - **Notes**: structured chapter notes with hooks, sections, and key terms.
-- **Quizzes**: 10-question exams scored on five quality dimensions, with pass, revise, or reject handling per question.
+- **Quizzes**: chapter exams (currently capped at 5 questions to fit the Groq free tier). An optional five-dimension quality audit with pass, revise, or reject handling per question runs when `SKIP_EVAL=false` is set; it is off by default. See the [Project Guide](docs/PROJECT_GUIDE.md) section 12 for this and other honest caveats.
 - **Folders (course packs)**: group several documents, chat across all of them with per-source citations, and build combined notes.
 - **Bring your own model**: a Settings panel lets you pick a provider (Groq, OpenAI, Anthropic, Gemini, OpenRouter), choose a model, and store a key. With no key set, grasp falls back to the Groq key in your `.env` so it works out of the box.
 - **Many formats**: PDF, DOCX, PPTX, HTML, Markdown, and plain text, parsed layout-aware and heading-aware.
@@ -142,13 +146,41 @@ Provider settings chosen in the app are stored in SQLite and take precedence ove
 
 ## How quiz generation works
 
-1. **Concept extraction**: one LLM call digests chapter chunks and returns 8 to 12 concepts tagged with importance and cognitive demand.
-2. **Question generation**: a second call drafts questions hitting a 25/40/35 conceptual, application, synthesis distribution.
-3. **Quality audit**: every question is scored on five dimensions (concept importance, understanding depth, contextual specificity, discrimination power, cognitive demand match) with weights 0.25, 0.30, 0.20, 0.15, 0.10.
-4. **Pass, revise, or reject**:
+1. **Concept extraction**: one LLM call digests chapter chunks and returns 6 to 8 concepts tagged with importance and cognitive demand.
+2. **Question generation**: a second call drafts questions (capped at 5) mixing conceptual, application, and synthesis types.
+3. **Quality audit (optional, off by default)**: when `SKIP_EVAL=false`, every question is scored on five dimensions (concept importance, understanding depth, contextual specificity, discrimination power, cognitive demand match) with weights 0.25, 0.30, 0.20, 0.15, 0.10.
+4. **Pass, revise, or reject** (only when the audit runs):
    - Aggregate at or above 4.0: pass.
    - 3.0 to 3.9: revise (up to two targeted rewrites, then regenerate).
    - Below 3.0: reject (one regeneration attempt from the same concept).
+
+Note: the quiz and its evaluator currently use a direct Groq client, so they do not honor a non-Groq provider chosen in Settings. The chat, notes, flashcards, and mind map features do.
+
+## Results
+
+Measured on a leakage-free synthetic evaluation book (`backend/tests/eval/datasets/sample_book/`, 30 labelled questions, dataset v2). All numbers come from committed eval runs or this project's decision ledger (`ARCHITECTURE.md`); see the [Project Guide](docs/PROJECT_GUIDE.md) sections 10 and 11 for formulas and caveats.
+
+| Metric | Value |
+|---|---|
+| Retrieval recall@5 (semantic chunking) | 1.0 |
+| Retrieval recall@5 (fixed chunking baseline) | 0.962 |
+| Chunks per document (fixed to semantic) | 13 to 7 (-46%) |
+| Retrieval-only latency (no LLM) | about 42 ms/query |
+| Warm-cache speedup on repeat chat | about 139x (7.8 s to 56 ms) |
+| Delivered unverifiable quotes on eval set | 0 |
+| Backend unit tests / frontend unit tests | 276 / 43 passing |
+
+**How the pipeline improved, and what was rejected.** Docling parsing plus semantic chunking cut chunks per document from 13 to 7 while holding recall@5 at 1.0. Caching made repeat questions about 139x faster. Citation enforcement brought delivered unverifiable quotes to 0. Cross-encoder reranking (+4.49 pp MRR but about 295x latency), HyDE, query rewriting, and a larger embedding model were each implemented, measured, and **disabled** because they did not justify their latency on this test set. The shipping retrieval config is hybrid BM25-plus-vector with Reciprocal Rank Fusion, no reranker.
+
+## Limitations
+
+- The evaluation set is one small synthetic book (7 chunks), so recall@5 saturates at 1.0; it is not a generalization claim. Rank-sensitive metrics (MRR, Recall@1) and per-category recall are reported instead.
+- The word-overlap "faithfulness proxy" reads 0.0 by construction (it flags any paraphrase); real grounding is enforced in code by the citation checker, not by this metric. RAGAS is planned but not wired.
+- The quiz is capped at 5 questions, its quality audit is off by default, and it does not honor non-Groq providers (see above).
+- Single-user and local only: no authentication, no hosted deployment, no load/concurrency testing.
+- Streaming first-token latency (about 2.6 s) misses the 1.5 s target because the default model is a reasoning model.
+
+The [Project Guide](docs/PROJECT_GUIDE.md) sections 12 and 18 document every known gap in full.
 
 ## Project layout
 
