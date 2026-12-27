@@ -67,6 +67,10 @@ settings = get_settings()
 # Point the LLM choke-point at the persisted provider settings (falls back to
 # the env Groq config when nothing is saved).
 llm.set_settings_store(store)
+# Observability (#7): record per-call events into the same store.
+from monitoring import metrics  # noqa: E402
+
+metrics.set_metrics_store(store)
 
 # Disk-backed generation cache (#9). Keyed by book + feature + model + retrieval
 # config + prompt text + normalised query — history is deliberately NOT in the
@@ -759,6 +763,27 @@ def test_llm_settings(body: SettingsBody):
         return {"ok": True}
     except Exception as e:  # noqa: BLE001 - report any failure to the UI
         return {"ok": False, "error": str(e)}
+
+
+# ---- observability (#7): read-only telemetry ------------------------------
+@app.get("/observability/summary")
+def observability_summary():
+    """Aggregate rollups over recorded events, plus live cache stats."""
+    summary = store.get_event_summary()
+    cache = get_cache()
+    summary["cache"] = {
+        "hits": cache.hits,
+        "misses": cache.misses,
+        "hit_rate": cache.hit_rate,
+    }
+    return summary
+
+
+@app.get("/observability/events")
+def observability_events(limit: int = 100):
+    """Most recent events (newest first); `limit` clamped to [1, 500]."""
+    limit = max(1, min(500, limit))
+    return {"events": store.list_events(limit)}
 
 
 @app.post("/folders/{folder_id}/chat")
