@@ -7,6 +7,7 @@ import NotesPanel from './NotesPanel.jsx'
 import QuizPanel from './QuizPanel.jsx'
 import FlashcardsPanel from './FlashcardsPanel.jsx'
 import MindmapPanel from './MindmapPanel.jsx'
+import ReportPanel from './ReportPanel.jsx'
 import EvaluationReport from './EvaluationReport.jsx'
 
 // The gamified study hub: real mastery/XP (from quiz + notes activity) shown in
@@ -154,6 +155,7 @@ export default function Hub() {
             {state.activeTab === 'quiz' && <QuizPanel />}
             {state.activeTab === 'flashcards' && <FlashcardsPanel />}
             {state.activeTab === 'mindmap' && <MindmapPanel />}
+            {state.activeTab === 'report' && <ReportPanel />}
             {state.activeTab === 'eval' && <EvaluationReport />}
           </div>
         </main>

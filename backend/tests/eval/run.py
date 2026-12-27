@@ -48,6 +48,30 @@ def dataset_version(questions_path: Path) -> str:
     return vfile.read_text(encoding="utf-8").strip() if vfile.exists() else "v1"
 
 
+def load_thresholds(path: str | Path) -> dict[str, Any]:
+    """Load the quality-floor file, e.g. {"min_recall_at_5": 0.8}."""
+    return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def check_thresholds(agg: dict[str, Any], thresholds: dict[str, Any]) -> list[str]:
+    """Return a list of breach messages (empty = pass).
+
+    Each `min_<metric>` floor is compared against `agg[<metric>]`. A metric that
+    is absent or None (e.g. faithfulness in --no-llm mode) is never a failure.
+    """
+    failures: list[str] = []
+    for key, floor in thresholds.items():
+        if not key.startswith("min_"):
+            continue
+        metric = key[len("min_"):]
+        actual = agg.get(metric)
+        if actual is None:
+            continue
+        if actual < floor:
+            failures.append(f"{metric}: {actual} < floor {floor}")
+    return failures
+
+
 def load_questions(path: Path) -> list[dict[str, Any]]:
     lines = path.read_text(encoding="utf-8").splitlines()
     return [json.loads(line) for line in lines if line.strip()]
@@ -71,6 +95,10 @@ def _parse_args() -> argparse.Namespace:
     p.add_argument("--overlap", type=int, default=64)
     p.add_argument("--min-tokens", type=int, default=128)
     p.add_argument("--sweep-csv", default=None, help="append the row to this CSV")
+    p.add_argument("--no-llm", action="store_true",
+                   help="retrieval-only: skip every LLM call (deterministic, no API key)")
+    p.add_argument("--check-thresholds", default=None,
+                   help="path to a thresholds JSON; exit non-zero if a floor is breached")
     return p.parse_args()
 
 
@@ -139,6 +167,11 @@ def main() -> int:
         if category == "out_of_scope":
             recall = None
             faithfulness = None
+        elif args.no_llm:
+            # Retrieval-only: score Recall@5 but never call the LLM.
+            recall = eval_metrics.recall_at_k_multi(texts, q.get("gold_evidence", []))
+            faithfulness = None
+            answer_text = "[no-llm]"
         else:
             recall = eval_metrics.recall_at_k_multi(texts, q.get("gold_evidence", []))
             try:
@@ -186,6 +219,15 @@ def main() -> int:
     for key in CSV_FIELDS:
         print(f"  {key:<20}: {row[key]}")
     print("=" * 60)
+
+    if args.check_thresholds:
+        failures = check_thresholds(agg, load_thresholds(args.check_thresholds))
+        if failures:
+            print("gate: FAIL")
+            for f in failures:
+                print(f"  - {f}")
+            return 1
+        print("gate: PASS")
     return 0
 
 
