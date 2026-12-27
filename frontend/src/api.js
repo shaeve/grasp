@@ -177,3 +177,8 @@ export const putLlmSettings = (body) =>
     body: JSON.stringify(body),
   })
 export const testLlmSettings = (body) => jsonPost('/settings/llm/test', body)
+
+// Observability (#7): read-only telemetry for the Insights dashboard.
+export const getObservabilitySummary = () => jsonFetch('/observability/summary')
+export const getObservabilityEvents = (limit = 100) =>
+  jsonFetch('/observability/events?limit=' + limit)

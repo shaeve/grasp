@@ -12,6 +12,7 @@ import ChatPanel from './ChatPanel.jsx'
 import FolderCard from './FolderCard.jsx'
 import Library from './Library.jsx'
 import SettingsModal from './SettingsModal.jsx'
+import InsightsModal from './InsightsModal.jsx'
 
 // The RAG front door: editorial, quirky — "ask whatever, I'll quote the source."
 // Upload a document, ask a question, get a cited answer. A Library of every
@@ -26,6 +27,7 @@ export default function Landing() {
   const [folders, setFolders] = useState([])
   const [newFolder, setNewFolder] = useState('')
   const [showSettings, setShowSettings] = useState(false)
+  const [showInsights, setShowInsights] = useState(false)
 
   const refresh = async () => {
     try {
@@ -129,6 +131,14 @@ export default function Landing() {
               </button>
             )}
             <button
+              onClick={() => setShowInsights(true)}
+              title="Insights"
+              aria-label="Insights"
+              className="text-texts hover:text-textp text-xl leading-none px-2 py-1"
+            >
+              📊
+            </button>
+            <button
               onClick={() => setShowSettings(true)}
               title="Model settings"
               aria-label="Model settings"
@@ -139,6 +149,7 @@ export default function Landing() {
           </div>
         </div>
         {showSettings && <SettingsModal onClose={() => setShowSettings(false)} />}
+        {showInsights && <InsightsModal onClose={() => setShowInsights(false)} />}
 
         <h1 className="font-display font-bold leading-[1.05] tracking-tight text-5xl sm:text-6xl mb-5">
           Ask whatever.
