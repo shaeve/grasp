@@ -1,5 +1,7 @@
 """Unit tests for the eval harness CLI/CSV helpers (no LLM, no ingestion)."""
 
+import json
+
 from tests.eval import run
 
 
@@ -11,6 +13,40 @@ def test_parse_args_defaults(monkeypatch):
     assert args.overlap == 64
     assert args.min_tokens == 128
     assert args.sweep_csv is None
+    assert args.no_llm is False
+    assert args.check_thresholds is None
+
+
+def test_parse_args_gate_flags(monkeypatch):
+    monkeypatch.setattr(
+        "sys.argv", ["run.py", "--no-llm", "--check-thresholds", "t.json"]
+    )
+    args = run._parse_args()
+    assert args.no_llm is True
+    assert args.check_thresholds == "t.json"
+
+
+def test_load_thresholds(tmp_path):
+    p = tmp_path / "t.json"
+    p.write_text(json.dumps({"min_recall_at_5": 0.8}), encoding="utf-8")
+    assert run.load_thresholds(p) == {"min_recall_at_5": 0.8}
+
+
+def test_check_thresholds_pass():
+    assert run.check_thresholds({"recall_at_5": 0.9}, {"min_recall_at_5": 0.8}) == []
+
+
+def test_check_thresholds_fail_names_metric():
+    failures = run.check_thresholds({"recall_at_5": 0.5}, {"min_recall_at_5": 0.8})
+    assert len(failures) == 1
+    msg = failures[0]
+    assert "recall_at_5" in msg and "0.8" in msg and "0.5" in msg
+
+
+def test_check_thresholds_ignores_absent_and_none():
+    agg = {"recall_at_5": 0.95, "faithfulness_proxy": None}
+    thr = {"min_recall_at_5": 0.8, "min_faithfulness_proxy": 0.9}
+    assert run.check_thresholds(agg, thr) == []
 
 
 def test_parse_args_overrides(monkeypatch):
