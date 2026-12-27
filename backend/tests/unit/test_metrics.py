@@ -112,3 +112,24 @@ def test_no_store_is_noop():
     with metrics.observe("llm") as o:
         o.prompt_tokens = 3
     # nothing to assert beyond "did not raise"
+
+
+def test_observe_generator_exit_not_counted_as_error():
+    # A consumer closing a streaming generator early throws GeneratorExit into
+    # the observe() block. That is a client disconnect, not a failed call, so it
+    # must NOT inflate the error rate.
+    fake = _FakeStore()
+    metrics.set_metrics_store(fake)
+
+    def gen():
+        with metrics.observe("llm") as o:
+            o.completion_tokens = 1
+            yield "a"
+            yield "b"
+
+    g = gen()
+    next(g)
+    g.close()  # raises GeneratorExit at the first yield
+    assert len(fake.events) == 1
+    assert fake.events[0]["status"] == "ok"
+    assert fake.events[0]["error"] == ""

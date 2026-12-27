@@ -119,6 +119,11 @@ def observe(kind: str, *, provider: str = "", model: str = "") -> Iterator[_Obs]
     status, error = "ok", ""
     try:
         yield obs
+    except GeneratorExit:
+        # A consumer closed a streaming generator early (client disconnect).
+        # That is not a failed call, so leave status "ok"; re-raise to honor
+        # generator-close semantics.
+        raise
     except BaseException as exc:  # noqa: BLE001 - classify then re-raise unchanged
         status, error = "error", type(exc).__name__
         raise
