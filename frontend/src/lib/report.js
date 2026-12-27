@@ -34,6 +34,9 @@ export function buildReport(state) {
     return null
   }
 
+  const bookId = book.book_id
+  const bookTitle = book.book_summary?.title || book.title || ''
+
   const progress = state.progress || {}
   const mastery = progress.mastery || {}
   const xp = progress.xp || 0
@@ -59,9 +62,9 @@ export function buildReport(state) {
   const graspBand = chaptersTested === 0 ? 'untested' : chapterBand(true, grasp)
   const { level, intoLevel, span, nextAt } = levelForXp(xp)
 
-  const notesGenerated = (progress.notesGranted || []).includes(book.id)
+  const notesGenerated = (progress.notesGranted || []).includes(bookId)
   const flashcardsDecks = (progress.flashcardsGranted || []).filter((k) =>
-    k.startsWith(book.id + ':')
+    k.startsWith(bookId + ':')
   ).length
 
   // Ties resolve to the lowest chapter number (chapters are iterated in order).
@@ -104,7 +107,7 @@ export function buildReport(state) {
   }
 
   return {
-    bookTitle: book.title,
+    bookTitle,
     grasp,
     graspBand,
     level,

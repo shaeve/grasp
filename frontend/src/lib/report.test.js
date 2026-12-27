@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { buildReport, chapterBand, formatPct, bandLabel } from './report.js'
 
-const book = { id: 'b1', title: 'Deep Learning', chapters: [
+const book = { book_id: 'b1', book_summary: { title: 'Deep Learning' }, chapters: [
   { number: 1, title: 'Intro' }, { number: 2, title: 'Backprop' }, { number: 3, title: 'CNNs' },
 ] }
 
@@ -40,6 +40,7 @@ describe('buildReport', () => {
   it('computes grasp over all chapters identical to the hub', () => {
     const r = buildReport({ book, progress: { mastery: { 1: 90, 2: 60 }, xp: 100 } })
     // (90 + 60 + 0) / 3 = 50
+    expect(r.bookTitle).toBe('Deep Learning')
     expect(r.grasp).toBe(50)
     expect(r.graspBand).toBe('developing')
     expect(r.level).toBe(2)
@@ -58,7 +59,7 @@ describe('buildReport', () => {
   })
 
   it('test_recommendations_capped_and_ordered', () => {
-    const big = { id: 'b1', title: 'X', chapters: Array.from({ length: 8 }, (_, i) => ({ number: i + 1, title: 'C' + (i + 1) })) }
+    const big = { book_id: 'b1', book_summary: { title: 'X' }, chapters: Array.from({ length: 8 }, (_, i) => ({ number: i + 1, title: 'C' + (i + 1) })) }
     const mastery = { 1: 5, 2: 10, 3: 15, 4: 20 }
     const r = buildReport({ book: big, progress: { mastery, xp: 0 } })
     expect(r.recommendations.length).toBe(4)
