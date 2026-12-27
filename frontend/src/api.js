@@ -177,3 +177,7 @@ export const putLlmSettings = (body) =>
     body: JSON.stringify(body),
   })
 export const testLlmSettings = (body) => jsonPost('/settings/llm/test', body)
+
+// Study report: ask the backend for a short LLM study-plan paragraph,
+// grounded in the numbers the frontend already computed.
+export const getStudyPlan = (facts) => jsonPost('/report/study-plan', facts)
