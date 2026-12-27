@@ -75,9 +75,15 @@ class RequestIdMiddleware(BaseHTTPMiddleware):
         request_id = request.headers.get("X-Request-ID") or uuid.uuid4().hex[:12]
         structlog.contextvars.clear_contextvars()
         structlog.contextvars.bind_contextvars(request_id=request_id)
+        # Also bind into the observability context so events recorded at the LLM
+        # and retrieval choke-points are attributed to this request + route.
+        from monitoring import metrics
+
+        metrics.bind_request(request_id, request.url.path)
         try:
             response = await call_next(request)
         finally:
             structlog.contextvars.clear_contextvars()
+            metrics.clear_request()
         response.headers["X-Request-ID"] = request_id
         return response
