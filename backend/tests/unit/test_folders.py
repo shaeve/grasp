@@ -67,7 +67,9 @@ def test_query_folder_merges_members(monkeypatch):
     def fake_query(book_id, query, k=None, **kw):
         return [{"text": book_id, "metadata": {"book_title": book_id}}]
 
-    monkeypatch.setattr(svc, "query", fake_query)
+    # query_folder fans out via the internal _query_impl (so a folder query
+    # records one retrieval event, not one per member); patch that.
+    monkeypatch.setattr(svc, "_query_impl", fake_query)
     out = svc.query_folder(["a", "b"], "q", k=8)
     assert {c["text"] for c in out} == {"a", "b"}
 
