@@ -192,6 +192,24 @@ class FolderNotesRequest(BaseModel):
     force: bool = False
 
 
+class TestedChapter(BaseModel):
+    number: int
+    title: str
+    mastery: int
+
+
+class StudyPlanRequest(BaseModel):
+    book_title: str
+    grasp: int
+    level: int
+    xp: int = 0
+    chapters_tested: int
+    total_chapters: int
+    notes_generated: bool = False
+    flashcards_decks: int = 0
+    tested_chapters: list[TestedChapter] = []
+
+
 @app.get("/")
 def root():
     return {"name": "Book Professor API", "status": "ok"}
@@ -821,6 +839,44 @@ def get_folder_notes(folder_id: str):
     if notes is None:
         raise HTTPException(404, "No folder notes generated yet")
     return notes
+
+
+@app.post("/report/study-plan")
+def study_plan(req: StudyPlanRequest):
+    """Write a short, personalized study-plan paragraph grounded strictly in
+    the report numbers the frontend computed. No retrieval and no book
+    content: the numbers and chapter titles are all the model gets, so it
+    cannot fabricate facts about the book.
+    """
+    system = (
+        "You are a study coach. Use ONLY the numbers given below. Do not "
+        "invent facts, and do not mention any chapter that is not listed. "
+        "Reply in 2 to 4 sentences, encouraging and specific. Name the "
+        "weakest listed chapters to revise. Do not use em dashes or en dashes."
+    )
+    lines = [
+        f"Book: {req.book_title}",
+        f"Overall grasp: {req.grasp}% (level {req.level}, {req.xp} XP)",
+        f"Chapters tested: {req.chapters_tested} of {req.total_chapters}",
+        f"Study notes generated: {'yes' if req.notes_generated else 'no'}",
+        f"Flashcard decks reviewed: {req.flashcards_decks}",
+    ]
+    if req.tested_chapters:
+        lines.append("Tested chapters and mastery:")
+        for c in req.tested_chapters:
+            lines.append(f"- Chapter {c.number} ({c.title}): {c.mastery}%")
+    else:
+        lines.append("No chapters have been quizzed yet.")
+    messages = [
+        {"role": "system", "content": system},
+        {"role": "user", "content": "\n".join(lines)},
+    ]
+    log.info("report.study_plan", book=req.book_title, tested=req.chapters_tested)
+    try:
+        plan = llm.complete(messages, max_tokens=300).strip()
+    except Exception:
+        raise HTTPException(502, "Could not generate a study plan right now.")
+    return {"plan": plan}
 
 
 if __name__ == "__main__":
