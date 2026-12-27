@@ -178,6 +178,11 @@ export const putLlmSettings = (body) =>
   })
 export const testLlmSettings = (body) => jsonPost('/settings/llm/test', body)
 
+// Observability (#7): read-only telemetry for the Insights dashboard.
+export const getObservabilitySummary = () => jsonFetch('/observability/summary')
+export const getObservabilityEvents = (limit = 100) =>
+  jsonFetch('/observability/events?limit=' + limit)
+
 // Study report: ask the backend for a short LLM study-plan paragraph,
 // grounded in the numbers the frontend already computed.
 export const getStudyPlan = (facts) => jsonPost('/report/study-plan', facts)

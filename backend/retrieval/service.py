@@ -68,6 +68,29 @@ class RetrievalServiceV2:
         `strategy` / `rerank` / `use_mmr` / `rewrite` override settings per call —
         used by the experiment notebooks to compare configs on one live service.
         """
+        from monitoring import metrics
+
+        with metrics.observe("retrieval") as obs:
+            results = self._query_impl(
+                book_id, query, k=k, chapter=chapter, use_mmr=use_mmr,
+                strategy=strategy, rerank=rerank, rewrite=rewrite, hyde=hyde,
+            )
+            obs.extra = {"n_chunks": len(results)}
+            return results
+
+    def _query_impl(
+        self,
+        book_id: str,
+        query: str,
+        k: int | None = None,
+        chapter: int | None = None,
+        use_mmr: bool | None = None,
+        strategy: str | None = None,
+        rerank: bool | None = None,
+        rewrite: bool | None = None,
+        hyde: bool | None = None,
+    ) -> list[dict[str, Any]]:
+        """The retrieval pipeline itself; `query` wraps this with observability."""
         s = self.settings
         final_k = k or s.final_k
         strategy = strategy or s.retrieval_strategy
@@ -140,10 +163,25 @@ class RetrievalServiceV2:
         each list is already quality-ordered; interleaving one-per-source keeps
         every member represented in the folder-level context. Capped at `k`.
         """
+        from monitoring import metrics
+
+        with metrics.observe("retrieval") as obs:
+            results = self._query_folder_impl(book_ids, query, k=k)
+            obs.extra = {"n_chunks": len(results)}
+            return results
+
+    def _query_folder_impl(
+        self, book_ids: list[str], query: str, k: int | None = None
+    ) -> list[dict[str, Any]]:
+        """Folder fan-out + round-robin merge; `query_folder` wraps this.
+
+        Members run through `_query_impl` (not `query`) so a folder query records
+        one retrieval event, not one per member.
+        """
         final_k = k or self.settings.final_k
         if not book_ids:
             return []
-        per_book = [self.query(bid, query, k=final_k) for bid in book_ids]
+        per_book = [self._query_impl(bid, query, k=final_k) for bid in book_ids]
         merged: list[dict[str, Any]] = []
         depth = 0
         while len(merged) < final_k and any(depth < len(p) for p in per_book):

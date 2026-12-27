@@ -30,6 +30,17 @@ DEFAULT_DB_PATH = Path(
 )
 
 
+def _percentile(values: list[float], p: float) -> float:
+    """Nearest-rank percentile; 0.0 for empty. p in [0, 100]."""
+    if not values:
+        return 0.0
+    import math
+
+    s = sorted(values)
+    rank = max(1, min(len(s), math.ceil(p / 100 * len(s))))
+    return float(s[rank - 1])
+
+
 class SQLiteStore:
     """Persist chat session histories and generated quizzes in SQLite."""
 
@@ -104,6 +115,28 @@ class SQLiteStore:
                 "  api_key    TEXT NOT NULL DEFAULT '',"
                 "  base_url   TEXT,"
                 "  updated_at REAL NOT NULL)"
+            )
+            # Observability (#7): one text-free row per LLM / retrieval call.
+            # Stores counts and metadata only, never prompt/response content.
+            conn.execute(
+                "CREATE TABLE IF NOT EXISTS events ("
+                "  id                INTEGER PRIMARY KEY AUTOINCREMENT,"
+                "  ts                TEXT,"
+                "  request_id        TEXT,"
+                "  kind              TEXT,"
+                "  feature           TEXT,"
+                "  provider          TEXT,"
+                "  model             TEXT,"
+                "  latency_ms        INTEGER,"
+                "  prompt_tokens     INTEGER,"
+                "  completion_tokens INTEGER,"
+                "  cost_usd          REAL,"
+                "  status            TEXT,"
+                "  error             TEXT,"
+                "  extra             TEXT)"
+            )
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_events_ts ON events(ts)"
             )
 
     # ---- sessions ----------------------------------------------------------
@@ -370,3 +403,126 @@ class SQLiteStore:
                 "updated_at = excluded.updated_at",
                 (provider, model, api_key, base_url, time.time()),
             )
+
+    # ---- observability events ----------------------------------------------
+    _EVENT_COLS = (
+        "ts", "request_id", "kind", "feature", "provider", "model",
+        "latency_ms", "prompt_tokens", "completion_tokens", "cost_usd",
+        "status", "error", "extra",
+    )
+
+    def add_event(self, event: dict[str, Any]) -> None:
+        """Persist one observability event. `extra` is JSON-encoded."""
+        values = []
+        for col in self._EVENT_COLS:
+            if col == "extra":
+                values.append(json.dumps(event.get("extra") or {}, default=str))
+            else:
+                values.append(event.get(col))
+        placeholders = ", ".join("?" for _ in self._EVENT_COLS)
+        cols = ", ".join(self._EVENT_COLS)
+        with closing(self._connect()) as conn, conn:
+            conn.execute(
+                f"INSERT INTO events ({cols}) VALUES ({placeholders})", values
+            )
+
+    def list_events(self, limit: int = 100) -> list[dict[str, Any]]:
+        """Return the most recent events (newest first), `extra` decoded."""
+        cols = ", ".join(self._EVENT_COLS)
+        with closing(self._connect()) as conn:
+            rows = conn.execute(
+                f"SELECT {cols} FROM events ORDER BY id DESC LIMIT ?", (limit,)
+            ).fetchall()
+        out: list[dict[str, Any]] = []
+        for row in rows:
+            rec = dict(zip(self._EVENT_COLS, row))
+            try:
+                rec["extra"] = json.loads(rec["extra"]) if rec["extra"] else {}
+            except (ValueError, TypeError):
+                rec["extra"] = {}
+            out.append(rec)
+        return out
+
+    def get_event_summary(self) -> dict[str, Any]:
+        """Aggregate rollups over all events (percentiles computed in Python)."""
+        with closing(self._connect()) as conn:
+            rows = conn.execute(
+                "SELECT kind, feature, latency_ms, prompt_tokens, completion_tokens, "
+                "cost_usd, status, ts FROM events"
+            ).fetchall()
+
+        total = len(rows)
+        empty = {
+            "total": 0,
+            "by_kind": {},
+            "ok": 0,
+            "errors": 0,
+            "error_rate": 0.0,
+            "by_feature": [],
+            "latency_ms": {},
+            "tokens": {"prompt": 0, "completion": 0, "total": 0},
+            "cost_usd": 0.0,
+            "span": {"first": None, "last": None},
+        }
+        if total == 0:
+            return empty
+
+        by_kind: dict[str, int] = {}
+        ok = errors = 0
+        prompt_sum = completion_sum = 0
+        cost_sum = 0.0
+        lat_by_kind: dict[str, list[float]] = {}
+        feat_latencies: dict[str, list[float]] = {}
+        feat_counts: dict[str, int] = {}
+        feat_errors: dict[str, int] = {}
+        timestamps: list[str] = []
+
+        for kind, feature, latency_ms, pt, ct, cost, status, ts in rows:
+            by_kind[kind] = by_kind.get(kind, 0) + 1
+            if status == "error":
+                errors += 1
+            else:
+                ok += 1
+            prompt_sum += pt or 0
+            completion_sum += ct or 0
+            cost_sum += cost or 0.0
+            lat = float(latency_ms or 0)
+            lat_by_kind.setdefault(kind, []).append(lat)
+            feat_latencies.setdefault(feature, []).append(lat)
+            feat_counts[feature] = feat_counts.get(feature, 0) + 1
+            if status == "error":
+                feat_errors[feature] = feat_errors.get(feature, 0) + 1
+            if ts:
+                timestamps.append(ts)
+
+        latency_ms = {
+            kind: {"p50": _percentile(v, 50), "p95": _percentile(v, 95)}
+            for kind, v in lat_by_kind.items()
+        }
+        by_feature = [
+            {
+                "feature": feat,
+                "count": feat_counts[feat],
+                "errors": feat_errors.get(feat, 0),
+                "p50_ms": _percentile(feat_latencies[feat], 50),
+                "p95_ms": _percentile(feat_latencies[feat], 95),
+            }
+            for feat in sorted(feat_counts, key=lambda f: feat_counts[f], reverse=True)
+        ]
+        timestamps.sort()
+        return {
+            "total": total,
+            "by_kind": by_kind,
+            "ok": ok,
+            "errors": errors,
+            "error_rate": round(errors / total, 4),
+            "by_feature": by_feature,
+            "latency_ms": latency_ms,
+            "tokens": {
+                "prompt": prompt_sum,
+                "completion": completion_sum,
+                "total": prompt_sum + completion_sum,
+            },
+            "cost_usd": round(cost_sum, 6),
+            "span": {"first": timestamps[0], "last": timestamps[-1]},
+        }

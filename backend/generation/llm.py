@@ -71,20 +71,28 @@ def complete_once(
     Used by the settings test-connection path. Raises RuntimeError on an empty
     key or unknown provider; retries once on a transient API error then re-raises.
     """
-    if not cfg.get("api_key"):
-        raise RuntimeError("No API key configured for this provider.")
-    entry, base_url = _adapter(cfg)
-    last_exc: Exception | None = None
-    for _attempt in range(2):  # initial try + one retry
-        try:
-            return entry["complete"](
-                messages, cfg["model"], cfg["api_key"], base_url,
-                temperature, max_tokens,
-            )
-        except Exception as e:  # noqa: BLE001 - retry any transient API error
-            last_exc = e
-    assert last_exc is not None
-    raise last_exc
+    from monitoring import metrics
+
+    with metrics.observe(
+        "llm", provider=cfg.get("provider", ""), model=cfg.get("model", "")
+    ) as obs:
+        obs.prompt_tokens = metrics.estimate_messages_tokens(messages)
+        if not cfg.get("api_key"):
+            raise RuntimeError("No API key configured for this provider.")
+        entry, base_url = _adapter(cfg)
+        last_exc: Exception | None = None
+        for _attempt in range(2):  # initial try + one retry
+            try:
+                out = entry["complete"](
+                    messages, cfg["model"], cfg["api_key"], base_url,
+                    temperature, max_tokens,
+                )
+                obs.completion_tokens = metrics.estimate_tokens(out)
+                return out
+            except Exception as e:  # noqa: BLE001 - retry any transient API error
+                last_exc = e
+        assert last_exc is not None
+        raise last_exc
 
 
 def complete(
@@ -109,12 +117,22 @@ def stream(
     max_tokens: int = 1500,
 ) -> Any:
     """Yield completion tokens from the active provider (no retry mid-stream)."""
+    from monitoring import metrics
+
     cfg = resolve_llm_config()
     if model:
         cfg = {**cfg, "model": model}
-    if not cfg.get("api_key"):
-        raise RuntimeError("No API key configured for this provider.")
-    entry, base_url = _adapter(cfg)
-    yield from entry["stream"](
-        messages, cfg["model"], cfg["api_key"], base_url, temperature, max_tokens
-    )
+    with metrics.observe(
+        "llm", provider=cfg.get("provider", ""), model=cfg.get("model", "")
+    ) as obs:
+        obs.prompt_tokens = metrics.estimate_messages_tokens(messages)
+        if not cfg.get("api_key"):
+            raise RuntimeError("No API key configured for this provider.")
+        entry, base_url = _adapter(cfg)
+        buf: list[str] = []
+        for tok in entry["stream"](
+            messages, cfg["model"], cfg["api_key"], base_url, temperature, max_tokens
+        ):
+            buf.append(tok)
+            yield tok
+        obs.completion_tokens = metrics.estimate_tokens("".join(buf))
