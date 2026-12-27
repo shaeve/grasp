@@ -25,3 +25,7 @@ experiments/**/cache/
 # Eval harness run artifacts (generated)
 backend/tests/eval/runs/*.json
 backend/tests/eval/runs/sweeps/*.csv
+
+# Build cache and local logs
+.vite/
+backend/smoke-uvicorn.log
